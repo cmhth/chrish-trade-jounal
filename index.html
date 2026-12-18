@@ -1,0 +1,840 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trade Journal Viewer</title>
+<script>
+try { if (localStorage.getItem("journalViewer:theme") === "light") document.documentElement.setAttribute("data-theme", "light"); } catch (e) {}
+</script>
+<style>
+:root {
+  --bg: #0f1012;
+  --panel: #17181c;
+  --panel-2: #1d1f24;
+  --line: #2a2c33;
+  --text: #e8e8ea;
+  --muted: #9a9aa2;
+  --amber: #d4a017;
+  --green: #4fd37a;
+  --red: #ff6b5e;
+  --green-bg: #15301f;
+  --red-bg: #321715;
+  --blue: #5aa9ff;
+  --soft: #202228;
+  --hover: #1b1d22;
+  --empty: #131417;
+  --pop: #0b0b0d;
+  --grid: #262830;
+  --win-b: #245a38;
+  --loss-b: #6a2b27;
+  --yes-b: #6b5410;
+  --star: #ffd23f;
+  --shadow: rgba(0,0,0,.6);
+  --radius: 10px;
+}
+* { box-sizing: border-box; }
+html { color-scheme: dark; }
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f4f5f7; --panel: #ffffff; --panel-2: #eef0f3; --line: #d6d9e0;
+  --text: #1c1e22; --muted: #5a6070; --amber: #8f5f00;
+  --green: #146c36; --red: #c0332a; --green-bg: #e2f4e9; --red-bg: #fbe5e2; --blue: #1a62bf;
+  --soft: #e6e8ed; --hover: #f1f3f6; --empty: #e9ebef; --pop: #ffffff; --grid: #dfe2e8;
+  --win-b: #8fcaa5; --loss-b: #e3a39d; --yes-b: #d9b25a; --star: #d99a00; --shadow: rgba(30,35,50,.25);
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.45 "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+}
+.wrap { max-width: 1280px; margin: 0 auto; padding: 20px 20px 48px; }
+header.top { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+h1 { font-size: 20px; font-weight: 650; margin: 0; color: var(--amber); letter-spacing: .01em; }
+.gen { color: var(--muted); font-size: 12px; }
+.topright { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+
+nav.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+nav.tabs button {
+  background: none; border: 0; color: var(--muted); padding: 10px 18px; font: inherit; font-weight: 600;
+  cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px;
+}
+nav.tabs button:hover { color: var(--text); }
+nav.tabs button[aria-selected="true"] { color: var(--amber); border-bottom-color: var(--amber); }
+button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible, td[tabindex]:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+.filters {
+  display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: end;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 10px 12px; margin-bottom: 16px;
+}
+.filters label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.filters select, .filters input, .search {
+  background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
+  padding: 6px 8px; font: inherit; font-size: 13px; min-width: 120px;
+}
+.filters input[type="date"] { min-width: 140px; }
+.filters .spacer { flex: 1; }
+.filters .count { color: var(--muted); font-size: 12px; align-self: center; }
+.btn {
+  background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
+  padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer;
+}
+.btn:hover { border-color: var(--amber); }
+.btn:disabled { opacity: .35; cursor: default; }
+.btn:disabled:hover { border-color: var(--line); }
+
+.hidden { display: none !important; }
+.pos { color: var(--green); }
+.neg { color: var(--red); }
+.muted { color: var(--muted); }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* KPI cards */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
+.card .k { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.card .v { font-size: 22px; font-weight: 650; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.card .s { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+.grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow-x: auto; }
+.panel h2 { margin: 0; padding: 10px 14px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--amber); background: var(--panel-2); border-bottom: 1px solid var(--line); }
+.panel h2 small { color: var(--muted); font-weight: 400; letter-spacing: 0; text-transform: none; margin-left: 6px; }
+.stat { display: flex; justify-content: space-between; gap: 10px; padding: 6px 14px; font-size: 13px; border-bottom: 1px solid var(--soft); }
+.stat:last-child { border-bottom: 0; }
+.stat span:first-child { color: var(--muted); }
+.stat span:last-child { font-variant-numeric: tabular-nums; text-align: right; }
+
+.charts { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; margin-bottom: 16px; }
+@media (max-width: 900px) { .charts { grid-template-columns: 1fr; } }
+.chartbox { padding: 10px 12px 12px; position: relative; }
+.chartbox svg { display: block; width: 100%; height: auto; }
+.tip {
+  position: absolute; pointer-events: none; background: var(--pop); border: 1px solid var(--line); border-radius: 6px;
+  padding: 6px 8px; font-size: 12px; white-space: nowrap; z-index: 5; box-shadow: 0 4px 14px var(--shadow);
+}
+.legend { display: flex; gap: 14px; justify-content: center; font-size: 12px; color: var(--muted); margin-top: 6px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+
+table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.t th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; padding: 7px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; background: var(--panel-2); }
+table.t td { padding: 6px 10px; border-bottom: 1px solid var(--soft); white-space: nowrap; }
+table.t th.num, table.t td.num { text-align: right; }
+table.t tbody tr:hover { background: var(--hover); }
+table.t tr.clickable { cursor: pointer; }
+table.t tr.active-filter td:first-child { box-shadow: inset 3px 0 0 var(--amber); }
+.breakdowns { display: grid; grid-template-columns: repeat(auto-fit, minmax(430px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.hint { color: var(--muted); font-size: 12px; margin: 0 0 10px; }
+.note { color: var(--muted); font-size: 12px; margin-top: 10px; }
+
+/* Calendar */
+.calnav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.calnav .label { font-size: 16px; font-weight: 650; }
+table.cal { width: 100%; border-collapse: collapse; table-layout: fixed; }
+table.cal th { background: var(--panel-2); color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; padding: 8px 6px; text-align: center; border: 1px solid var(--line); }
+table.cal td { border: 1px solid var(--line); vertical-align: top; height: 92px; padding: 6px 8px; }
+td.empty { background: var(--empty); }
+td.day-flat { background: var(--panel); }
+td.day-win { background: var(--green-bg); }
+td.day-loss { background: var(--red-bg); }
+td.has { cursor: pointer; }
+td.has:hover { outline: 1px solid var(--amber); outline-offset: -1px; }
+td.sel { outline: 2px solid var(--amber); outline-offset: -2px; }
+.dnum { font-size: 11px; color: var(--muted); }
+.dpnl { font-size: 16px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.dsub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+td.weeksum { background: var(--panel-2); width: 150px; }
+.wrow { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 3px; }
+.wrow b { color: var(--text); font-weight: 600; }
+.wtotal { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#dayDetail { margin-top: 16px; }
+
+/* Trade log */
+.logbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 10px; }
+.logwrap { overflow: auto; max-height: 70vh; border: 1px solid var(--line); border-radius: var(--radius); }
+.logwrap table.t th { position: sticky; top: 0; z-index: 2; cursor: pointer; user-select: none; }
+.logwrap table.t th:hover { color: var(--text); }
+.logwrap table.t th[aria-sort="ascending"]::after { content: " \25B2"; color: var(--amber); }
+.logwrap table.t th[aria-sort="descending"]::after { content: " \25BC"; color: var(--amber); }
+.pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; border: 1px solid var(--line); background: var(--panel-2); }
+.pill.win { color: var(--green); border-color: var(--win-b); }
+.pill.loss { color: var(--red); border-color: var(--loss-b); }
+.pill.yes { color: var(--amber); border-color: var(--yes-b); }
+a.lnk { color: var(--blue); text-decoration: none; margin-right: 8px; }
+button.notebtn { background: none; border: 0; padding: 0; font: inherit; color: var(--blue); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+button.notebtn:hover, button.notebtn[aria-expanded="true"] { color: var(--amber); }
+#noteBubble { position: fixed; z-index: 50; width: min(460px, calc(100vw - 24px)); max-height: min(60vh, 420px); display: flex; flex-direction: column;
+  background: var(--pop); border: 1px solid var(--amber); border-radius: 10px; box-shadow: 0 10px 30px var(--shadow); }
+#noteBubble .nh { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--amber); font-weight: 600; }
+#noteBubble .nh button { background: none; border: 0; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; padding: 0 2px; }
+#noteBubble .nh button:hover { color: var(--text); }
+#noteBubble .nb { padding: 10px 12px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.5; }
+#noteBubble .star { color: var(--star); font-size: 15px; }
+#noteBubble .nb hr { border: 0; border-top: 1px solid var(--line); margin: 10px 0; }
+a.lnk:hover { text-decoration: underline; }
+.empty-state { padding: 28px; text-align: center; color: var(--muted); }
+footer { margin-top: 28px; color: var(--muted); font-size: 11px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1 id="title">Trade Journal</h1>
+    <div class="topright"><div class="gen" id="gen"></div><button class="btn" id="themeBtn" type="button"></button></div>
+  </header>
+
+  <nav class="tabs" role="tablist" aria-label="Views">
+    <button role="tab" id="tab-dash" aria-selected="true" aria-controls="view-dash" data-tab="dash">Dashboard</button>
+    <button role="tab" id="tab-cal" aria-selected="false" aria-controls="view-cal" data-tab="cal">Calendar</button>
+    <button role="tab" id="tab-log" aria-selected="false" aria-controls="view-log" data-tab="log">Trade Log</button>
+  </nav>
+
+  <section class="filters" id="filters" aria-label="Filters">
+    <label>From <input type="date" id="f-from"></label>
+    <label>To <input type="date" id="f-to"></label>
+    <label>Symbol <select id="f-symbol"></select></label>
+    <label>Setup <select id="f-setup"></select></label>
+    <label>Market type <select id="f-market"></select></label>
+    <label>Revised <select id="f-revised"></select></label>
+    <label>RSI Div. <select id="f-rsi"></select></label>
+    <label>Fib Zone <select id="f-fib"></select></label>
+    <label>Side <select id="f-side"></select></label>
+    <label>Session <select id="f-session"></select></label>
+    <label>Day <select id="f-day"></select></label>
+    <button class="btn" id="f-reset" type="button">Reset</button>
+    <span class="spacer"></span>
+    <span class="count" id="f-count" aria-live="polite"></span>
+  </section>
+
+  <main>
+    <section id="view-dash" role="tabpanel" aria-labelledby="tab-dash"></section>
+    <section id="view-cal" role="tabpanel" aria-labelledby="tab-cal" class="hidden"></section>
+    <section id="view-log" role="tabpanel" aria-labelledby="tab-log" class="hidden"></section>
+  </main>
+
+  <footer id="foot"></footer>
+</div>
+
+<script>
+(function () {
+"use strict";
+const DATA = {"meta": {"title": "Tradovate Trade Journal", "startBalance": 25000.0, "setups": ["PDC", "FVAE", "RTV", "VB", "Madonna", "#A-VWS/POCS", "#B-LEC", "#C-HBF", "#D-IBEF", "#E-RTO-VWS", "🙁Non-VWS"], "markets": ["Balanced", "Price Discovery", "Uncertain", "Balanced (R)", "Price Discovery (R)", "Uncertain (R)"], "generated": "2026-12-18 22:14"}, "trades": [{"dt": "2026-09-29 15:58:56", "day": "Tuesday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Buy", "qty": 2, "entry": 30676, "exit": 30656.25, "points": -19.75, "pnl": -79.0, "comm": 2.0, "net": -81.0, "outcome": "LOSS", "exitType": "Manual Close", "dur": 76.0, "setup": "PDC", "market": "Balanced", "rsi": "NO", "psych": "Anxious", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/tF6CJAxi/", "slot": 1}, {"text": "Was feeling anxious today as this was my first passed eval account - have set a daily loss limit of $100 to protect the account.", "url": "", "slot": 3}]}, {"dt": "2026-09-29 16:10:41", "day": "Tuesday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Buy", "qty": 2, "entry": 30627, "exit": 30621.25, "points": -5.75, "pnl": -23.0, "comm": 2.0, "net": -25.0, "outcome": "LOSS", "exitType": "Manual Close", "dur": 4.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "NO", "psych": "Anxious", "links": [{"text": "Daily loss limit got hit and closed my trade -- will need to review my trade management plan until my P&L is more healthy - will limit my orders to 1 contact per trade and use RSI backed entries for confluence.", "url": "", "slot": 3}]}, {"dt": "2026-09-30 12:30:31", "day": "Wednesday", "session": "London", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 30575, "exit": 30599.5, "points": -24.5, "pnl": -60.0, "comm": 1.0, "net": -61.0, "outcome": "LOSS", "exitType": "Stop Loss (Partial)", "dur": 242.0, "setup": "PDC", "market": "Price Discovery", "rsi": "NO", "psych": "Eager", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/0GoiHqmB/", "slot": 1}, {"text": "As I was watching price, I knew an RSI was just about to form based on price structure and for some reason, I entered before the signal fired. ", "url": "", "slot": 3}]}, {"dt": "2026-09-30 12:30:31", "day": "Wednesday", "session": "London", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 30575, "exit": 30599.75, "points": -24.75, "pnl": -38.5, "comm": 1.0, "net": -39.5, "outcome": "LOSS", "exitType": "Manual Close", "dur": 243.0, "setup": "PDC", "market": "Price Discovery", "rsi": "NO", "psych": "Revenge", "links": [{"text": "This was an additional contract added to the above trade as I approached the Glbx.lb for a PDC short but I hit my daily loss limit of $100 so that was me done for the day. On recap, I realised I had forgotten to tun on the w.vwap. Price tapped the w.vwap then the RSI fired -- this could have been a wining trade but due to my impatience, I entered x2 contracts too early, and hit my SL. Screenshot shows what could have been had I followed my rules.", "url": "", "slot": 3}]}, {"dt": "2026-10-01 15:48:25", "day": "Thursday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 30661.5, "exit": 30646.75, "points": 14.75, "pnl": 29.5, "comm": 1.0, "net": 28.5, "outcome": "WIN", "exitType": "Manual Close", "dur": 407.0, "setup": "#A-VWS/POCS", "market": "Price Discovery", "rsi": "YES", "psych": "Rules followed", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/XCsXLeND/", "slot": 1}]}, {"dt": "2026-10-01 15:58:38", "day": "Thursday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 30639, "exit": 30629.75, "points": -9.25, "pnl": -18.5, "comm": 1.0, "net": -19.5, "outcome": "LOSS", "exitType": "Manual Close", "dur": 6.0, "setup": "🙁Non-VWS", "market": "", "rsi": "", "psych": "", "links": []}, {"dt": "2026-10-01 15:58:49", "day": "Thursday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 30633.5, "exit": 30552.25, "points": 81.25, "pnl": 162.5, "comm": 1.0, "net": 161.5, "outcome": "WIN", "exitType": "Manual Close", "dur": 559.0, "setup": "PDC", "market": "Price Discovery", "rsi": "YES", "psych": "Rules Followed", "links": []}, {"dt": "2026-10-05 16:03:39", "day": "Monday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 31242.25, "exit": 31231.75, "points": 10.5, "pnl": 21.0, "comm": 1.0, "net": 20.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 856.0, "setup": "Madonna", "market": "Balanced", "rsi": "YES", "psych": "Rules followed", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/CZCn7GVU/", "slot": 1}, {"text": "Following the rules during the Madonna - happy with setup, however, was being greedy trying to get more out of the trade hence the pullback and exit.", "url": "", "slot": 3}]}, {"dt": "2026-10-05 16:23:49", "day": "Monday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Buy", "qty": 2, "entry": 31229, "exit": 31232, "points": 3.0, "pnl": 12.0, "comm": 2.0, "net": 10.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 77.0, "setup": "PDC", "market": "Balanced", "rsi": "NO", "psych": "Distracted", "links": [{"text": "Was juggling work as well as trading - not a great combo which refleced in the entry. Lucky to get out with a small win.", "url": "", "slot": 3}]}, {"dt": "2026-10-05 16:25:30", "day": "Monday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Buy", "qty": 2, "entry": 31235.75, "exit": 31221.5, "points": -14.25, "pnl": -57.0, "comm": 2.0, "net": -59.0, "outcome": "LOSS", "exitType": "Manual Close", "dur": 92.0, "setup": "PDC", "market": "Balanced", "rsi": "NO", "psych": "Distracted", "links": [{"text": "Pretty much the same a last trade - was disctracted buy work and missed a couple of great opertunities so a little too eager to get intoi a trade. Should have waited for a better setup. On recap, market was clearly balanced but I was looking for the PDC. Trading the wrong setup in the wrong market conditions.", "url": "", "slot": 3}]}, {"dt": "2026-10-05 16:30:16", "day": "Monday", "session": "New York", "sym": "MNQZ6", "side": "Buy", "qty": 2, "entry": 31232.25, "exit": 31216.75, "points": -15.5, "pnl": -62.0, "comm": 2.0, "net": -64.0, "outcome": "LOSS", "exitType": "Manual Close", "dur": 267.0, "setup": "PDC", "market": "Balanced", "rsi": "NO", "psych": "Distracted", "links": [{"text": "Another loss as I chased price - bad entry", "url": "", "slot": 3}]}, {"dt": "2026-10-05 16:42:17", "day": "Monday", "session": "New York", "sym": "MNQZ6", "side": "Buy", "qty": 2, "entry": 31236, "exit": 31233.75, "points": -2.25, "pnl": -9.0, "comm": 2.0, "net": -11.0, "outcome": "LOSS", "exitType": "Manual Close", "dur": 14.0, "setup": "PDC", "market": "Balanced", "rsi": "NO", "psych": "Distracted", "links": [{"text": "And yet another loss - should have walked away from the charts at this point.", "url": "", "slot": 3}]}, {"dt": "2026-10-05 16:43:52", "day": "Monday", "session": "New York", "sym": "MNQZ6", "side": "Buy", "qty": 2, "entry": 31242.25, "exit": 31228.5, "points": -13.75, "pnl": -55.0, "comm": 2.0, "net": -57.0, "outcome": "LOSS", "exitType": "Manual Close", "dur": 104.0, "setup": "PDC", "market": "Balanced", "rsi": "NO", "psych": "Stressed", "links": [{"text": "This was a revenge trade as my mind fell into tilt", "url": "", "slot": 3}]}, {"dt": "2026-10-05 17:57:05", "day": "Monday", "session": "New York", "sym": "MNQZ6", "side": "Sell", "qty": 2, "entry": 31259.25, "exit": 31257, "points": 2.25, "pnl": 9.0, "comm": 2.0, "net": 7.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 737.0, "setup": "FVAE", "market": "Balanced", "rsi": "YES", "psych": "Distracted", "links": [{"text": "Managed to grab a tiny win but I should not have been trading at this point.", "url": "", "slot": 3}]}, {"dt": "2026-10-05 18:10:02", "day": "Monday", "session": "New York", "sym": "MNQZ6", "side": "Sell", "qty": 2, "entry": 31257.75, "exit": 31264.75, "points": -7.0, "pnl": -28.0, "comm": 2.0, "net": -30.0, "outcome": "LOSS", "exitType": "Manual Close", "dur": 130.0, "setup": "FVAE", "market": "Balanced", "rsi": "NO", "psych": "Revenge", "links": [{"text": "Say no more !! Awful days trading - back to a single contract tomorrow.", "url": "", "slot": 3}]}, {"dt": "2026-10-07 15:14:30", "day": "Wednesday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 31216, "exit": 31206.25, "points": 9.75, "pnl": 19.5, "comm": 1.0, "net": 18.5, "outcome": "WIN", "exitType": "Manual Close", "dur": 100.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "NO", "psych": "Calm, followed plan", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/Anpb5riH/", "slot": 1}, {"text": "Naked POC short, was feeling very calm today, head was in a good space, followed rules read price action and executed well.", "url": "", "slot": 3}]}, {"dt": "2026-10-07 15:48:21", "day": "Wednesday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 31248.25, "exit": 31231.75, "points": 16.5, "pnl": 33.0, "comm": 1.0, "net": 32.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 139.0, "setup": "FVAE", "market": "Balanced", "rsi": "NO", "psych": "Calm, followed plan", "links": [{"text": "Unsure if this was a FVAE or RTV but treated the trade the same, Price broke back into value, backtest and fade. Happy with execution.", "url": "", "slot": 3}]}, {"dt": "2026-10-07 15:56:48", "day": "Wednesday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 31232.5, "exit": 31251.75, "points": 19.25, "pnl": 38.5, "comm": 1.0, "net": 37.5, "outcome": "WIN", "exitType": "Manual Close", "dur": 171.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "YES", "psych": "Calm, followed plan", "links": [{"text": "Price broke below RTU vwap then pulled back and closed above - price action was balanced so to the VWS long for 22 pts.", "url": "", "slot": 3}]}, {"dt": "2026-10-07 16:18:32", "day": "Wednesday", "session": "London/NY Overlap", "sym": "MESZ6", "side": "Sell", "qty": 2, "entry": 7826.75, "exit": 7825.25, "points": 1.5, "pnl": 15.0, "comm": 2.0, "net": 13.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 212.0, "setup": "FVAE", "market": "Balanced", "rsi": "YES", "psych": "Calm, followed plan", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/rnSPNT93/", "slot": 1}, {"text": "Another good execution, rules followed  and took profit at next level. ", "url": "", "slot": 3}]}, {"dt": "2026-10-07 16:41:25", "day": "Wednesday", "session": "New York", "sym": "MESZ6", "side": "Sell", "qty": 1, "entry": 7837.25, "exit": 7840.5, "points": -3.25, "pnl": -16.25, "comm": 1.0, "net": -17.25, "outcome": "LOSS", "exitType": "Manual Close", "dur": 195.0, "setup": "#A-VWS/POCS", "market": "Price Discovery", "rsi": "NO", "psych": "Calm, followed plan", "links": [{"text": "The weekly vwap has been a good level but today it failed, attempted the VWS but failed and hit my SL. All in all, a good days trading.", "url": "", "slot": 3}]}, {"dt": "2026-10-09 09:51:24", "day": "Friday", "session": "London", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 31252.5, "exit": 31236.25, "points": 16.25, "pnl": 32.5, "comm": 1.0, "net": 31.5, "outcome": "WIN", "exitType": "Manual Close", "dur": 1032.0, "setup": "#A-VWS/POCS", "market": "Price Discovery", "rsi": "NO", "psych": "Calm, Rules followed", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/PXrcFecg/", "slot": 1}, {"text": "Strong rejection off weekly vwap - followed rules and stayed calm.", "url": "", "slot": 3}]}, {"dt": "2026-10-09 10:26:45", "day": "Friday", "session": "London", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 31230.5, "exit": 31230.5, "points": 0.0, "pnl": 0.0, "comm": 1.0, "net": -1.0, "outcome": "BREAKEVEN", "exitType": "Stop Loss", "dur": 289.0, "setup": "🙁Non-VWS", "market": "Price Discovery", "rsi": "YES", "psych": "Inquisitive", "links": [{"text": "Trying out the RSI Div. confluence however, in this trade it was the RSI alone so luck to get out with a BE.", "url": "", "slot": 3}]}, {"dt": "2026-10-09 10:50:19", "day": "Friday", "session": "London", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 31223.75, "exit": 31228.75, "points": -5.0, "pnl": -10.0, "comm": 1.0, "net": -11.0, "outcome": "LOSS", "exitType": "Stop Loss", "dur": 836.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "NO", "psych": "Inquisitive", "links": [{"text": "Not used previous days levels before so maybe a little anxious as well - price was respecting yesterdays POC so took the short but because of my lack of confidence, I tightened the SL, price pulled back and hit the tight SL - had I left it alone, this would have been a winning trade.", "url": "", "slot": 3}]}, {"dt": "2026-10-09 11:58:44", "day": "Friday", "session": "London", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 31204.25, "exit": 31216.75, "points": -12.5, "pnl": -25.0, "comm": 1.0, "net": -26.0, "outcome": "LOSS", "exitType": "Stop Loss", "dur": 1107.0, "setup": "RTV", "market": "Balanced", "rsi": "NO", "psych": "Anxious", "links": [{"text": "I think this was a return to value retest, may need to change later - I was in profit for a while but think Im trying to be too greedy with these moves so instead of taking the win, Im waiting for a larger reward. May think about going up to 2 micros and taking profit at 1:1RR and leave a runner???", "url": "", "slot": 3}]}, {"dt": "2026-10-09 12:20:35", "day": "Friday", "session": "London", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 31213.5, "exit": 31203.75, "points": -9.75, "pnl": -19.5, "comm": 1.0, "net": -20.5, "outcome": "LOSS", "exitType": "Manual Close", "dur": 88.0, "setup": "🙁Non-VWS", "market": "Balanced", "rsi": "NO", "psych": "Impatient ", "links": [{"text": "I'm taking trades that are not part of the VWS - this was a breakout of the Glbx.ub. This was impatient as for a PDC, price needs to spend time outside the bands so not surprising one reflection that this was a losing trade.", "url": "", "slot": 3}]}, {"dt": "2026-10-09 12:35:56", "day": "Friday", "session": "London", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 31217.5, "exit": 31219.25, "points": 1.75, "pnl": 3.5, "comm": 1.0, "net": 2.5, "outcome": "WIN", "exitType": "Stop Loss", "dur": 1729.0, "setup": "PDC", "market": "Price Discovery", "rsi": "NO", "psych": "Focussed", "links": [{"text": "Refocussed this time and took a much better entry however, another trade where I got greedy holding for the bigger win instead of taking profits earlier or even setting a 1:1.5RR instead of the 2RR -- this is after all a scalping strategy.", "url": "", "slot": 3}]}, {"dt": "2026-10-09 14:44:09", "day": "Friday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 31065.75, "exit": 31043.75, "points": -22.0, "pnl": -44.0, "comm": 1.0, "net": -45.0, "outcome": "LOSS", "exitType": "Stop Loss", "dur": 29.0, "setup": "🙁Non-VWS", "market": "Price Discovery", "rsi": "NO", "psych": "Impatient ", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/fOXYd38r/", "slot": 1}, {"text": "I'm taking trades that are not part of the VWS - this was a breakout of the Glbx.lb. This was impatient as for a PDC, price needs to spend time outside the bands so not surprising one reflection that this was a losing trade.", "url": "", "slot": 3}]}, {"dt": "2026-10-09 14:53:28", "day": "Friday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 31033.25, "exit": 31003.25, "points": 30.0, "pnl": 60.0, "comm": 1.0, "net": 59.0, "outcome": "WIN", "exitType": "Take Profit", "dur": 99.0, "setup": "PDC", "market": "Price Discovery", "rsi": "NO", "psych": "Focussed", "links": [{"text": "Much better, waited for price to return to RTH.lb and took the PDC short - rules followed, trade won. Enough said !", "url": "", "slot": 3}]}, {"dt": "2026-10-09 15:06:29", "day": "Friday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 31030.75, "exit": 31032.75, "points": 2.0, "pnl": 4.0, "comm": 1.0, "net": 3.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 4.0, "setup": "🙁Non-VWS", "market": "", "rsi": "NO", "psych": "Distracted", "links": [{"text": "Was at work and accidently executed. Closed the trade immediately.", "url": "", "slot": 3}]}, {"dt": "2026-10-09 15:18:10", "day": "Friday", "session": "London/NY Overlap", "sym": "MESZ6", "side": "Sell", "qty": 1, "entry": 7839, "exit": 7841.25, "points": -2.25, "pnl": -11.25, "comm": 1.0, "net": -12.25, "outcome": "LOSS", "exitType": "Manual Close", "dur": 94.0, "setup": "FVAE", "market": "Balanced", "rsi": "NO", "psych": "Focussed", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/fWnuPNdw/", "slot": 1}, {"text": "Rules followed but price broke out and hit my SL.", "url": "", "slot": 3}]}, {"dt": "2026-10-09 15:20:41", "day": "Friday", "session": "London/NY Overlap", "sym": "MESZ6", "side": "Sell", "qty": 2, "entry": 7839.375, "exit": 7840.25, "points": -0.88, "pnl": -8.75, "comm": 2.0, "net": -10.75, "outcome": "LOSS", "exitType": "Manual Close", "dur": 141.0, "setup": "🙁Non-VWS", "market": "", "rsi": "NO", "psych": "Distracted", "links": [{"text": "Accidently executed. Closed the trade immediately.", "url": "", "slot": 3}]}, {"dt": "2026-10-09 15:29:34", "day": "Friday", "session": "London/NY Overlap", "sym": "MESZ6", "side": "Sell", "qty": 1, "entry": 7839.75, "exit": 7843.25, "points": -3.5, "pnl": -17.5, "comm": 1.0, "net": -18.5, "outcome": "LOSS", "exitType": "Stop Loss", "dur": 1262.0, "setup": "FVAE", "market": "Balanced", "rsi": "NO", "psych": "Focussed", "links": [{"text": "This was a good entry and rules followed but I had to leave my screen due to work commitment - when I got back price has gone from good profit right back to hitting my SL. Maybe in future when using braket orders, take profit and structure - I noticed w.vwap just before the bracket SL.", "url": "", "slot": 3}]}, {"dt": "2026-10-09 16:06:56", "day": "Friday", "session": "London/NY Overlap", "sym": "MESZ6", "side": "Buy", "qty": 1, "entry": 7845.75, "exit": 7843.25, "points": -2.5, "pnl": -12.5, "comm": 1.0, "net": -13.5, "outcome": "LOSS", "exitType": "Stop Loss", "dur": 56.0, "setup": "PDC", "market": "Price Discovery", "rsi": "NO", "psych": "Focussed", "links": [{"text": "Price was showing bullish tendencies (HLs) so my trade idea was to use the glbx.lb first touch for a PDC long but price continued bearish, hit my SL then continued bullish. Idea was correct, timing was slightly off. This was the last trade of the day, was being a little experimental today so overall, not too unhappy with the $62 loss on the day but do need to take profits earlier and stop holding out for the bigger moves - will adjust PT to 1.5RR", "url": "", "slot": 3}]}, {"dt": "2026-10-12 11:49:13", "day": "Monday", "session": "London", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 31077.75, "exit": 31074.75, "points": 3.0, "pnl": 6.0, "comm": 1.0, "net": 5.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 349.0, "setup": "PDC", "market": "Price Discovery", "rsi": "YES", "psych": "Focussed", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/ATKhoWuf/", "slot": 1}, {"text": "RSI fired indicating bearish price action - it was not until recap that I added the London anchored VWAP which showed this as a PDC - price did overrun the lower band but immediacy rejected (anaemic bounce) then continued bearish - I did get a little nervous and on the first pullback, closed the trade. Had I left it, this would have played out exactly as expected. Need to work on my risk tolerance.", "url": "", "slot": 3}]}, {"dt": "2026-10-12 15:16:06", "day": "Monday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 30913.5, "exit": 30911.25, "points": 2.25, "pnl": 4.5, "comm": 1.0, "net": 3.5, "outcome": "WIN", "exitType": "Stop Loss", "dur": 63.0, "setup": "PDC", "market": "Price Discovery", "rsi": "NO", "psych": "Focussed", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/FgsCfpkH/", "slot": 1}, {"text": "Another small win but a win nonetheless. Price had not quite hit the RTH.lb but entered as soon as it showed bearish intent. This was a quick scalp - didn't hold too long as I'm practicing scalping rather than holding for the larger moves as this has gone against me in the past.", "url": "", "slot": 3}]}, {"dt": "2026-10-12 15:20:02", "day": "Monday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 30923.75, "exit": 30909.25, "points": 14.5, "pnl": 29.0, "comm": 1.0, "net": 28.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 72.0, "setup": "PDC", "market": "Price Discovery", "rsi": "NO", "psych": "Calm, Rules followed", "links": [{"text": "This was a perfect PDC,  wish I'd held for longer but happy with the 19 pts. And happy with my focus. Sticking with 1 micro for now until I've recoverd from last week.", "url": "", "slot": 3}]}, {"dt": "2026-10-12 15:44:37", "day": "Monday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 30910.75, "exit": 30906.75, "points": -4.0, "pnl": -8.0, "comm": 1.0, "net": -9.0, "outcome": "LOSS", "exitType": "Manual Close", "dur": 92.0, "setup": "RTV", "market": "Price Discovery", "rsi": "NO", "psych": "Focussed", "links": [{"text": "Small loos - went for the RTV but price rejected, managed to close this trade close to entry for a small loss but price did end up retuning to value - idea was correct, but timing was off.", "url": "", "slot": 3}]}, {"dt": "2026-10-12 15:58:55", "day": "Monday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 30926.75, "exit": 30913, "points": 13.75, "pnl": 27.5, "comm": 1.0, "net": 26.5, "outcome": "WIN", "exitType": "Manual Close", "dur": 92.0, "setup": "PDC", "market": "Price Discovery", "rsi": "YES", "psych": "Calm, Rules followed", "links": [{"text": "RSI fired in conjunction with a PDC off the Glbx.lb. Nice trade, could have held longer but until I've grown my risk tolerance, I'm happy with these winning scalps.", "url": "", "slot": 3}]}, {"dt": "2026-10-13 17:04:13", "day": "Tuesday", "session": "New York", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 30730, "exit": 30752.5, "points": -22.5, "pnl": -45.0, "comm": 1.0, "net": -46.0, "outcome": "LOSS", "exitType": "Stop Loss", "dur": 765.0, "setup": "🙁Non-VWS", "market": "Balanced", "rsi": "YES", "psych": "Distracted", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/HcsU2jJB/", "slot": 1}, {"text": "This was an RSI.Div that fired - was at work so a little distracted - on reflection, price was pushing aggressively higher - check out those FVGs - this trade had pushed above the RTH vwap therefore, if I'd followed the principles, this would have been a long. The RSI.Div should NOT be used alone and used as a confluence in conjunction with the VWS.", "url": "", "slot": 3}]}, {"dt": "2026-10-13 17:29:37", "day": "Tuesday", "session": "New York", "sym": "MNQZ6", "side": "Sell", "qty": 2, "entry": 30771.25, "exit": 30796.25, "points": -25.0, "pnl": -100.0, "comm": 2.0, "net": -102.0, "outcome": "LOSS", "exitType": "Stop Loss", "dur": 53.0, "setup": "FVAE", "market": "Balanced", "rsi": "YES", "psych": "Rules followed", "links": [{"text": "As price approached the Glbx.ub, RTH.ub and POC, I thought this was a good level to go short but so placed a first touch entry but price ploughed through these levels and hit my SL - I think this was a good entry that did not play out - unfortunately, I had placed 2 contracts on this so did lose twice as much as P&L on this trade,", "url": "", "slot": 3}]}, {"dt": "2026-10-14 09:52:57", "day": "Wednesday", "session": "London", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 30791.5, "exit": 30778.5, "points": 13.0, "pnl": 26.0, "comm": 1.0, "net": 25.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 418.0, "setup": "PDC", "market": "Balanced", "rsi": "NO", "psych": "Calm, Rules followed", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/zISbtQmh/", "slot": 1}, {"text": "First trade of the day - had just configured the Ldn.vwap on my toolbelt (indicator) - I called this as a PDC but the market was balanced based on the volume profile and higher timeframe - price had not spend enough time outside the bands to qualify as a proper PDC but took the short all the same and this time, did go in my favour. Was this a good trade ??? probably not. Not a good habit to get into. Mental not made for next time.", "url": "", "slot": 3}]}, {"dt": "2026-10-14 13:06:11", "day": "Wednesday", "session": "London", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 30777.75, "exit": 30795.25, "points": -17.5, "pnl": -35.0, "comm": 1.0, "net": -36.0, "outcome": "LOSS", "exitType": "Manual Close", "dur": 211.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "YES", "psych": "Distracted", "links": [{"text": "On review of this trade, maybe a I should of stayed out of the market seeing as we were approaching CPI red folder news. Could have also stayed out of this trade as the RSI entry rules were not followed and I was hoping the market would go in my favour - again, this was a bad start to the day.", "url": "", "slot": 3}]}, {"dt": "2026-10-14 13:11:39", "day": "Wednesday", "session": "London", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 30800.5, "exit": 30803, "points": 2.5, "pnl": 5.0, "comm": 1.0, "net": 4.0, "outcome": "WIN", "exitType": "Stop Loss", "dur": 501.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "NO", "psych": "Rules followed", "links": [{"text": "Managed to get my head straight for this trade, followed the rules, idea was correct but price pulled back against me - was in profit but held onto the trade thinking it would go up but instead hit my SL before hitting original PT. Could have re-entered at the Ldn.vwap but decided to stay out.", "url": "", "slot": 3}]}, {"dt": "2026-10-14 15:46:46", "day": "Wednesday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 30508.75, "exit": 30483.75, "points": -25.0, "pnl": -50.0, "comm": 1.0, "net": -51.0, "outcome": "LOSS", "exitType": "Stop Loss", "dur": 130.0, "setup": "RTV", "market": "Price Discovery", "rsi": "NO", "psych": "Focussed", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/njQVIK3w/", "slot": 1}, {"text": "Thought I was following the rules - price closed above the Glbx.lb so went for the RTV - just thought price had been bearish since news release so thought price would RTV but went immediately against me and showed this was a PDC. On review, look at the vwap band - it was sloping down, should have taken the short.", "url": "", "slot": 3}]}, {"dt": "2026-10-14 15:58:45", "day": "Wednesday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Buy", "qty": 2, "entry": 30477.5, "exit": 30480.25, "points": 2.75, "pnl": 11.0, "comm": 2.0, "net": 9.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 132.0, "setup": "RTV", "market": "Price Discovery", "rsi": "NO", "psych": "Anxious", "links": [{"text": "I was listening to Chris on the NY stream - he mentioned that we had hit a gamma level and price might go long so I went for the RTH RTV - it started to work out but again price pulled back - managed to manually close the trade for a few pts profit. On review, I should not have been using the RTH vwap bands as price was reacting much better off the Glbx. This is once for my notes to see which levels are being respected - two items to take away form this once, we were in Price Discovery, the market was clearly very bearish following the news and I was using the wrong bands as my guide,", "url": "", "slot": 3}]}, {"dt": "2026-10-14 16:37:03", "day": "Wednesday", "session": "New York", "sym": "MNQZ6", "side": "Buy", "qty": 2, "entry": 30356.75, "exit": 30342.75, "points": -14.0, "pnl": -56.0, "comm": 2.0, "net": -58.0, "outcome": "LOSS", "exitType": "Manual Close", "dur": 66.0, "setup": "🙁Non-VWS", "market": "Price Discovery", "rsi": "NO", "psych": "Anxious", "links": [{"text": "Bad trade -- not a VWS entry  - was trying to trade an old sellside level (ICT) wrong system, bad trade, enough said !!!", "url": "", "slot": 3}]}, {"dt": "2026-10-14 16:54:42", "day": "Wednesday", "session": "New York", "sym": "MNQZ6", "side": "Buy", "qty": 2, "entry": 30360.5, "exit": 30335.25, "points": -25.25, "pnl": -101.0, "comm": 2.0, "net": -103.0, "outcome": "LOSS", "exitType": "Stop Loss", "dur": 107.0, "setup": "#D-IBEF", "market": "Price Discovery", "rsi": "NO", "psych": "Anxious", "links": [{"text": "Still trying to long a bearish market, what was I thinking  - I had so many chances to put this right but two contracts was a big loss for me. Bad day, rules and system not followed and the losses reflected this. I am the problem here - going to take a day to reflect.", "url": "", "slot": 3}]}, {"dt": "2026-10-19 12:32:22", "day": "Monday", "session": "London", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 29678.25, "exit": 29675.75, "points": 2.5, "pnl": 5.0, "comm": 1.0, "net": 4.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 203.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "NO", "psych": "Calm, Rules followed", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/AOs9aXqS/", "slot": 1}, {"text": "Am learning the vwap/poc scalp trade after watching one of Chucks older seminars which emphasised on the break, back test go -- after some back testing, this is a very regular occurrence. Attempted today and it played out, tried to hold longer than I should and price did pull back some but did manage a very small win.", "url": "", "slot": 3}]}, {"dt": "2026-10-19 12:52:08", "day": "Monday", "session": "London", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 29721.5, "exit": 29721, "points": -0.5, "pnl": -1.0, "comm": 1.0, "net": -2.0, "outcome": "LOSS", "exitType": "Stop Loss", "dur": 216.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "NO", "psych": "Calm, Rules followed", "links": [{"text": "Too k another VWS off the ldn.vwap - this would have been a nice scalp but again, tried holding and got nervous when price pulled back - so closed the trade at BE. Could have re-entered but still finding my feet with this setup.", "url": "", "slot": 3}]}, {"dt": "2026-10-19 13:07:52", "day": "Monday", "session": "London", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 29746.5, "exit": 29771.5, "points": 25.0, "pnl": 50.0, "comm": 1.0, "net": 49.0, "outcome": "WIN", "exitType": "Take Profit", "dur": 116.0, "setup": "🙁Non-VWS", "market": "Balanced", "rsi": "NO", "psych": "Calm, Rules followed", "links": [{"text": "Accidently executed. Was a left over order from my previous trade so very lucky this was a profit but a mistake none the less.", "url": "", "slot": 3}]}, {"dt": "2026-10-19 15:27:35", "day": "Monday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 29835.5, "exit": 29814.5, "points": 21.0, "pnl": 42.0, "comm": 1.0, "net": 41.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 210.0, "setup": "FVAE", "market": "Balanced", "rsi": "YES", "psych": "Calm, Rules followed", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/XahjBY7e/", "slot": 1}, {"text": "RSI fired in conjunction with rejection off the RTH VAH which was enough for me to take a short - played out beautifully.", "url": "", "slot": 3}]}, {"dt": "2026-10-19 15:50:09", "day": "Monday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 29813.25, "exit": 29824.25, "points": 11.0, "pnl": 22.0, "comm": 1.0, "net": 21.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 103.0, "setup": "PDC", "market": "Balanced", "rsi": "NO", "psych": "Calm, Rules followed", "links": [{"text": "Was calm and in sync with price today - took a PDC long off the glbx.ub - it was bouncing around so took the 11 pts but had I held, would have taken a possible 160 pts. Not bothered - a win is a win and another step to recovering the last few days drawdown.", "url": "", "slot": 3}]}, {"dt": "2026-10-21 10:18:18", "day": "Wednesday", "session": "London", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 29772.75, "exit": 29793, "points": -20.25, "pnl": -40.5, "comm": 1.0, "net": -41.5, "outcome": "LOSS", "exitType": "Manual Close", "dur": 236.0, "setup": "PDC", "market": "Price Discovery", "rsi": "YES", "psych": "Calm, Rules followed", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/Mi5bzzQ1/", "slot": 1}, {"text": "Looking at the London vwap.lb, I made an attempt at the PDC following an RSI Div. but price was being more respectful of the globex vwap and the RSI became void so closed the trade after -20 pts. Annoying felt like I followed the rules. Not going to win them all. On to the next.", "url": "", "slot": 3}]}, {"dt": "2026-10-21 10:40:04", "day": "Wednesday", "session": "London", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 29826.5, "exit": 29795.75, "points": 30.75, "pnl": 61.5, "comm": 1.0, "net": 60.5, "outcome": "WIN", "exitType": "Manual Close", "dur": 581.0, "setup": "PDC", "market": "Price Discovery", "rsi": "YES", "psych": "Calm, Rules followed", "links": [{"text": "Much better trade -- took the PDC following the RSI.Div. re-print and price sharply rejected the Glbx.lb - entered after the break, backtest and go formation - trade played out and took the 30 pts. to recover my previous loss. Was unable to trade any further due to work commitments.", "url": "", "slot": 3}]}, {"dt": "2026-10-23 12:32:09", "day": "Friday", "session": "London", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 29101.25, "exit": 29130, "points": -28.75, "pnl": -57.5, "comm": 1.0, "net": -58.5, "outcome": "LOSS", "exitType": "Manual Close", "dur": 645.0, "setup": "🙁Non-VWS", "market": "Price Discovery", "rsi": "", "psych": "Distracted", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/DiVRBo9n/", "slot": 1}, {"text": "Ninjatrader training - had not traded a great deal this week due to work commitments and vulnerability patching so very busy. As this was a new platform, was not marking up every order on Tradingview.", "url": "", "slot": 3}]}, {"dt": "2026-10-23 15:50:51", "day": "Friday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 29296, "exit": 29323.25, "points": -27.25, "pnl": -54.5, "comm": 1.0, "net": -55.5, "outcome": "LOSS", "exitType": "Manual Close", "dur": 148.0, "setup": "🙁Non-VWS", "market": "Price Discovery", "rsi": "", "psych": "Distracted", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/r37SxRqX/", "slot": 1}, {"text": "Ninjatrader training - RSI Div.but not at any key level.", "url": "", "slot": 3}]}, {"dt": "2026-10-23 15:54:06", "day": "Friday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 29303.25, "exit": 29310.25, "points": -7.0, "pnl": -14.0, "comm": 1.0, "net": -15.0, "outcome": "LOSS", "exitType": "Manual Close", "dur": 93.0, "setup": "RTV", "market": "Price Discovery", "rsi": "", "psych": "Distracted", "links": [{"text": "Ninjatrader training", "url": "", "slot": 3}]}, {"dt": "2026-10-23 15:57:50", "day": "Friday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 29285.5, "exit": 29281.5, "points": 4.0, "pnl": 8.0, "comm": 1.0, "net": 7.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 606.0, "setup": "", "market": "Balanced", "rsi": "", "psych": "Distracted", "links": [{"text": "Ninjatrader training", "url": "", "slot": 3}]}, {"dt": "2026-10-23 16:08:15", "day": "Friday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 29261.75, "exit": 29258.5, "points": -3.25, "pnl": -6.5, "comm": 1.0, "net": -7.5, "outcome": "LOSS", "exitType": "Manual Close", "dur": 24.0, "setup": "", "market": "Balanced", "rsi": "", "psych": "Distracted", "links": [{"text": "Ninjatrader training", "url": "", "slot": 3}]}, {"dt": "2026-10-23 16:09:21", "day": "Friday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 29254.75, "exit": 29255, "points": -0.25, "pnl": -0.5, "comm": 1.0, "net": -1.5, "outcome": "LOSS", "exitType": "Manual Close", "dur": 140.0, "setup": "", "market": "Balanced", "rsi": "", "psych": "Distracted", "links": [{"text": "Ninjatrader training", "url": "", "slot": 3}]}, {"dt": "2026-10-23 17:07:29", "day": "Friday", "session": "New York", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 29280.25, "exit": 29280.5, "points": -0.25, "pnl": -0.5, "comm": 1.0, "net": -1.5, "outcome": "LOSS", "exitType": "Manual Close", "dur": 63.0, "setup": "PDC", "market": "Price Discovery", "rsi": "", "psych": "Distracted", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/wdrncEse/", "slot": 1}, {"text": "Ninjatrader training - PDC short off w.lb", "url": "", "slot": 3}]}, {"dt": "2026-10-23 17:08:44", "day": "Friday", "session": "New York", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 29283, "exit": 29279.25, "points": 3.75, "pnl": 7.5, "comm": 1.0, "net": 6.5, "outcome": "WIN", "exitType": "Manual Close", "dur": 139.0, "setup": "", "market": "Balanced", "rsi": "", "psych": "Distracted", "links": [{"text": "Ninjatrader training - overall, probably not the best time to be getting used to a new platform.", "url": "", "slot": 3}]}, {"dt": "2026-10-27 09:40:21", "day": "Tuesday", "session": "London", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 29446, "exit": 29466.5, "points": 20.5, "pnl": 41.0, "comm": 1.0, "net": 40.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 1070.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "YES", "psych": "Calm, Rules followed", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/TMJ4MRNp/", "slot": 1}, {"text": "Good trade - followed the plan", "url": "", "slot": 3}]}, {"dt": "2026-10-27 10:18:34", "day": "Tuesday", "session": "London", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 29412.25, "exit": 29421.5, "points": 9.25, "pnl": 18.5, "comm": 1.0, "net": 17.5, "outcome": "WIN", "exitType": "Manual Close", "dur": 694.0, "setup": "VB", "market": "Balanced", "rsi": "YES", "psych": "Calm, Rules followed", "links": [{"text": "Good trade - followed the plan", "url": "", "slot": 3}]}, {"dt": "2026-10-27 15:08:00", "day": "Tuesday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 29723.5, "exit": 29727.5, "points": -4.0, "pnl": -8.0, "comm": 1.0, "net": -9.0, "outcome": "LOSS", "exitType": "Manual Close", "dur": 90.0, "setup": "🙁Non-VWS", "market": "Price Discovery", "rsi": "NO", "psych": "Distracted", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/QVA0iY3z/", "slot": 1}, {"text": "Bad trade -- not a VWS entry  - was listening to Chris on the live stream - what he sees is not what I was looking at but took the trade thinking price was going to reverse as this is what was being said on the live stream -- lesson: don't listen to anyone else when lining up a trade idea.", "url": "", "slot": 3}]}, {"dt": "2026-10-28 09:54:06", "day": "Wednesday", "session": "London", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 29921.75, "exit": 29940.25, "points": -18.5, "pnl": -37.0, "comm": 1.0, "net": -38.0, "outcome": "LOSS", "exitType": "Manual Close", "dur": 64.0, "setup": "🙁Non-VWS", "market": "Balanced", "rsi": "YES", "psych": "Tired", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/sRLB7olo/", "slot": 1}, {"text": "Only take RSI Div. as a confluence, never on their own", "url": "", "slot": 2}, {"text": "FOMC News day -- Was a little distracted with work and took this trade without too much thought only that an RSI Div. had fired. Took in haste and rewarded with a loss.", "url": "", "slot": 3}]}, {"dt": "2026-10-28 10:01:16", "day": "Wednesday", "session": "London", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 29947, "exit": 29927, "points": -20.0, "pnl": -40.0, "comm": 1.0, "net": -41.0, "outcome": "LOSS", "exitType": "Stop Loss", "dur": 334.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "NO", "psych": "Tired", "links": [{"text": "On review, this was just band trading -- looking at the 5min chart, I had clearly made a lower low so using my non VWS price action knowledge, using the fib tool, price had pulled back to the 0.618 level, I had gone long off the ldn.vwap but this was just a range correction pullback so should have been looking for the short. I think its OK to use these tools for this type of price action - remember what Ive learned that does actually work.", "url": "", "slot": 3}]}, {"dt": "2026-10-28 14:44:40", "day": "Wednesday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 29826.75, "exit": 29827.5, "points": -0.75, "pnl": -1.5, "comm": 1.0, "net": -2.5, "outcome": "LOSS", "exitType": "Manual Close", "dur": 7.0, "setup": "PDC", "market": "Balanced", "rsi": "NO", "psych": "Tired", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/FliVKpJ6/", "slot": 1}]}, {"dt": "2026-10-28 14:44:56", "day": "Wednesday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 29827.5, "exit": 29827, "points": -0.5, "pnl": -1.0, "comm": 1.0, "net": -2.0, "outcome": "LOSS", "exitType": "Manual Close", "dur": 81.0, "setup": "PDC", "market": "Balanced", "rsi": "NO", "psych": "Tired", "links": []}, {"dt": "2026-10-28 15:08:06", "day": "Wednesday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 29836.25, "exit": 29851.5, "points": -15.25, "pnl": -30.5, "comm": 1.0, "net": -31.5, "outcome": "LOSS", "exitType": "Manual Close", "dur": 191.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "YES", "psych": "Tired", "links": []}, {"dt": "2026-10-28 15:26:37", "day": "Wednesday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 29836.75, "exit": 29837.75, "points": -1.0, "pnl": -2.0, "comm": 1.0, "net": -3.0, "outcome": "LOSS", "exitType": "Manual Close", "dur": 113.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "YES", "psych": "Tired", "links": []}, {"dt": "2026-10-28 16:57:31", "day": "Wednesday", "session": "New York", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 29868, "exit": 29888, "points": -20.0, "pnl": -40.0, "comm": 1.0, "net": -41.0, "outcome": "LOSS", "exitType": "Stop Loss", "dur": 68.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "NO", "psych": "Tired", "links": [{"text": "Overall, loss after loss -- was trying to work as well as trade, was feeling tired -- not a great mix -- need to be able to get in sync with the market before making trades - leasson learned - don’t rush !!", "url": "", "slot": 3}]}, {"dt": "2026-10-29 15:15:09", "day": "Thursday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 29604.75, "exit": 29604.25, "points": 0.5, "pnl": 1.0, "comm": 1.0, "net": 0.0, "outcome": "WIN", "exitType": "Stop Loss", "dur": 161.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "NO", "psych": "Calm, followed plan", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/EE4a6Bi2/", "slot": 1}, {"text": "After yesterday, took my time and kept my size small.", "url": "", "slot": 3}]}, {"dt": "2026-10-29 15:18:47", "day": "Thursday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 29601.5, "exit": 29614.5, "points": -13.0, "pnl": -26.0, "comm": 1.0, "net": -27.0, "outcome": "LOSS", "exitType": "Manual Close", "dur": 373.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "NO", "psych": "Calm, followed plan", "links": [{"text": "Should have stayed out of this setup as price started stitching the w.vwap", "url": "", "slot": 3}]}, {"dt": "2026-10-29 15:25:12", "day": "Thursday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 2, "entry": 29597.5, "exit": 29591.5, "points": 6.0, "pnl": 24.0, "comm": 2.0, "net": 22.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 133.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "NO", "psych": "Calm, followed plan", "links": [{"text": "Price rejected the w.vwap again so I entered yet again but this time, managed a small profit.", "url": "", "slot": 3}]}, {"dt": "2026-10-29 15:50:30", "day": "Thursday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 29609.5, "exit": 29591.25, "points": 18.25, "pnl": 36.5, "comm": 1.0, "net": 35.5, "outcome": "WIN", "exitType": "Manual Close", "dur": 132.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "NO", "psych": "Calm, followed plan", "links": []}, {"dt": "2026-10-30 12:01:33", "day": "Friday", "session": "London", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 28817.5, "exit": 28838.5, "points": -21.0, "pnl": -42.0, "comm": 1.0, "net": -43.0, "outcome": "LOSS", "exitType": "Stop Loss", "dur": 65.0, "setup": "PDC", "market": "Price Discovery", "rsi": "NO", "psych": "Calm, followed plan", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/OMQLcdS9/", "slot": 1}, {"text": "London VWAP is being respected Glbx.vwap sloping down so took the pdc short on next touch. Price pushed a past pdc and hit my SL -- the RSI had not fired a signal at this point.", "url": "", "slot": 3}]}, {"dt": "2026-10-30 12:04:00", "day": "Friday", "session": "London", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 28820, "exit": 28780, "points": 40.0, "pnl": 80.0, "comm": 1.0, "net": 79.0, "outcome": "WIN", "exitType": "Take Profit", "dur": 814.0, "setup": "PDC", "market": "Price Discovery", "rsi": "YES", "psych": "Calm, followed plan", "links": [{"text": "After a slight fake out, price closed beneath the ldn.lb and this time the RSI Div fired a signal so re-entered the PDC short -- this time price continued to profit target. A well planned trade, rules followed and stayed calm.", "url": "", "slot": 3}]}, {"dt": "2026-11-02 15:48:10", "day": "Monday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 28791, "exit": 28769.75, "points": 21.25, "pnl": 42.5, "comm": 1.0, "net": 41.5, "outcome": "WIN", "exitType": "Manual Close", "dur": 246.0, "setup": "RTV", "market": "Price Discovery", "rsi": "NO", "psych": "Focussed", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/TV9rDrR0/", "slot": 1}, {"text": "I chose price discovery for this market condition as price had left the overnight session(s) in balance then on NY open,  started whip sawing looking for fair value so was looking for PDC or RTV. On this trade, price returned to value and entered on the backtest of the glbx.ub. Good trade, could have held longer but need to work on my risk tolerance.", "url": "", "slot": 3}]}, {"dt": "2026-11-02 16:01:10", "day": "Monday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 28732.5, "exit": 28733, "points": 0.5, "pnl": 1.0, "comm": 1.0, "net": 0.0, "outcome": "WIN", "exitType": "Stop Loss", "dur": 224.0, "setup": "🙁Non-VWS", "market": "Price Discovery", "rsi": "YES", "psych": "Focussed", "links": [{"text": "This was not a VWS entry model but an RSI Div -- as stated above, this should only be taken in confluence with VWS entries so was lucky to get out with a BE. Pretty good risk management all the same as I realised as soon as I took the trade that price action was bearish.", "url": "", "slot": 3}]}, {"dt": "2026-11-02 16:33:43", "day": "Monday", "session": "New York", "sym": "MNQZ6", "side": "Sell", "qty": 2, "entry": 28685.25, "exit": 28667.25, "points": 18.0, "pnl": 72.0, "comm": 2.0, "net": 70.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 214.0, "setup": "PDC", "market": "Price Discovery", "rsi": "NO", "psych": "Focussed", "links": [{"text": "Followed the rules - price left the glbx.lb and spent enough time outside for me to go short with a PDC. Will start to size up and use 2x micros going forward as part of my risk management developemt. When price reaches 1:1RR, I will trake some profit off the table, bring my stop to BE and leave a runner. This will be my new model from now and will create an NT8 bracket order to automate.", "url": "", "slot": 3}]}, {"dt": "2026-11-03 16:18:59", "day": "Tuesday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 28372.5, "exit": 28352.5, "points": -20.0, "pnl": -40.0, "comm": 1.0, "net": -41.0, "outcome": "LOSS", "exitType": "Stop Loss (Partial)", "dur": 109.0, "setup": "PDC", "market": "Price Discovery", "rsi": "NO", "psych": "Distracted", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/awJoijvl/", "slot": 1}, {"text": "Was a little distracted with work today - lots of meetings however, I do feel this was a valid PDC - price was outside the bands for a few candles but think I may have got the overall market condition incorrect as it was still within a volume profile distribution.", "url": "", "slot": 3}]}, {"dt": "2026-11-03 16:18:59", "day": "Tuesday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 28372.5, "exit": 28352.5, "points": -20.0, "pnl": -40.0, "comm": 1.0, "net": -41.0, "outcome": "LOSS", "exitType": "Stop Loss", "dur": 109.0, "setup": "PDC", "market": "Balanced (R)", "rsi": "NO", "psych": "Distracted", "links": [{"text": "On review, price was very much in balance (not PD) - check out the 30 min chart - price is bouncing between VAH/VAL. Need to be more mindful of the higher timeframe.", "url": "", "slot": 3}]}, {"dt": "2026-11-03 16:24:19", "day": "Tuesday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 28347.5, "exit": 28324, "points": -23.5, "pnl": -47.0, "comm": 1.0, "net": -48.0, "outcome": "LOSS", "exitType": "Stop Loss", "dur": 365.0, "setup": "🙁Non-VWS", "market": "Balanced", "rsi": "NO", "psych": "Distracted", "links": [{"text": "I keep making this mistake RSI Div. should be used in confluence with a VWS entry model. Very powerful when used together.", "url": "", "slot": 3}]}, {"dt": "2026-11-03 16:36:10", "day": "Tuesday", "session": "New York", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 28304.75, "exit": 28324.75, "points": 20.0, "pnl": 40.0, "comm": 1.0, "net": 39.0, "outcome": "WIN", "exitType": "Take Profit (Partial)", "dur": 99.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "YES", "psych": "Followed Rules", "links": []}, {"dt": "2026-11-03 16:36:10", "day": "Tuesday", "session": "New York", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 28304.75, "exit": 28309.75, "points": 5.0, "pnl": 10.0, "comm": 1.0, "net": 9.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 429.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "YES", "psych": "Followed Rules", "links": [{"text": "Same trade using bracket order 1:1R takes a partial profit and leaves a runner but price did pull back on the remaining contract so decided to close for a small additional profit. Overall, a good trade.", "url": "", "slot": 3}]}, {"dt": "2026-11-03 17:18:15", "day": "Tuesday", "session": "New York", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 28374.75, "exit": 28354.75, "points": -20.0, "pnl": -40.0, "comm": 1.0, "net": -41.0, "outcome": "LOSS", "exitType": "Stop Loss", "dur": 931.0, "setup": "PDC", "market": "Balanced", "rsi": "NO", "psych": "Distracted", "links": []}, {"dt": "2026-11-03 18:42:02", "day": "Tuesday", "session": "New York", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 28381.75, "exit": 28401.75, "points": 20.0, "pnl": 40.0, "comm": 1.0, "net": 39.0, "outcome": "WIN", "exitType": "Take Profit", "dur": 152.0, "setup": "PDC", "market": "Balanced", "rsi": "NO", "psych": "Distracted", "links": [{"text": "Although this trade won, VP had formed a D formation - balanced market conditions. Should have been looking to fade, not price discovery. Misread market conditions today.", "url": "", "slot": 3}]}, {"dt": "2026-11-05 15:36:28", "day": "Thursday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 27240, "exit": 27260, "points": -20.0, "pnl": -40.0, "comm": 1.0, "net": -41.0, "outcome": "LOSS", "exitType": "Stop Loss", "dur": 9.0, "setup": "PDC", "market": "Price Discovery", "rsi": "NO", "psych": "Followed Rules", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/K3uUYNJ3/", "slot": 1}, {"text": "This was initially an accidental order as I had left ATM on so my SL and TP was way to tight for a market as volatile as this - as soon as I realised my mistake, I entered back in straight away. Details to my reasoning in the next trade.", "url": "", "slot": 3}]}, {"dt": "2026-11-05 15:37:12", "day": "Thursday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 27220, "exit": 27073.75, "points": 146.25, "pnl": 292.5, "comm": 1.0, "net": 291.5, "outcome": "WIN", "exitType": "Manual Close", "dur": 497.0, "setup": "PDC", "market": "Price Discovery", "rsi": "NO", "psych": "Followed Rules", "links": [{"text": "Market was incredibly bearish and moving much quicker than I am used to - I had marked this up an  LEC but on reflection this was more like a PDC that didn't quite make glbx.lb. What I was also experiencing was price was moving so quick and volume was so high that even small price fluctuation were moving about 4opts so had to be careful. My trade hit profit target from my previous move left over order but TBH, was glad as I have not yet built up my tolerance to withstand such a fast moving market yet. I was going to enter another trade but think I must have hot my broker daily drawdown limit as I was not permitted to make any further trades after this one. I did manage to recover my account a little which I was happy about.", "url": "", "slot": 3}]}, {"dt": "2026-11-09 10:47:32", "day": "Monday", "session": "London", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 27159, "exit": 27144, "points": -15.0, "pnl": -30.0, "comm": 1.0, "net": -31.0, "outcome": "LOSS", "exitType": "Manual Close", "dur": 193.0, "setup": "PDC", "market": "Uncertain", "rsi": "YES", "psych": "Calm, followed plan", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/9n6zWJfb/", "slot": 1}, {"text": "First trade of the day/week, seemed as though price was respecting LDN so took the PDC but price pulled back to smy stop loss.", "url": "", "slot": 3}]}, {"dt": "2026-11-09 11:15:38", "day": "Monday", "session": "London", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 27143, "exit": 27173.25, "points": -30.25, "pnl": -60.5, "comm": 1.0, "net": -61.5, "outcome": "LOSS", "exitType": "Manual Close", "dur": 79.0, "setup": "PDC", "market": "Price Discovery", "rsi": "NO", "psych": "Anxious", "links": [{"text": "A little fed up by my fist loss so changed my bias to bearish after upper band was broken so ", "url": "", "slot": 3}]}, {"dt": "2026-11-09 11:22:57", "day": "Monday", "session": "London", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 27201.25, "exit": 27189.5, "points": -11.75, "pnl": -23.5, "comm": 1.0, "net": -24.5, "outcome": "LOSS", "exitType": "Manual Close", "dur": 101.0, "setup": "PDC", "market": "Price Discovery", "rsi": "NO", "psych": "Anxious", "links": []}, {"dt": "2026-11-09 11:28:16", "day": "Monday", "session": "London", "sym": "MNQZ6", "side": "Buy", "qty": 2, "entry": 27202.875, "exit": 27196.75, "points": -6.12, "pnl": -24.5, "comm": 2.0, "net": -26.5, "outcome": "LOSS", "exitType": "Manual Close", "dur": 103.0, "setup": "PDC", "market": "Price Discovery", "rsi": "NO", "psych": "Distracted", "links": []}, {"dt": "2026-11-09 11:36:09", "day": "Monday", "session": "London", "sym": "MNQZ6", "side": "Buy", "qty": 2, "entry": 27198, "exit": 27230.5, "points": 32.5, "pnl": 130.0, "comm": 2.0, "net": 128.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 1674.0, "setup": "PDC", "market": "Price Discovery", "rsi": "NO", "psych": "Followed Rules", "links": []}, {"dt": "2026-11-09 15:30:33", "day": "Monday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 27865, "exit": 27851, "points": 14.0, "pnl": 28.0, "comm": 1.0, "net": 27.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 31.0, "setup": "Madonna", "market": "Price Discovery", "rsi": "NO", "psych": "Followed Rules", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/oYHiSOMf/", "slot": 1}, {"text": "Price was just about to break the monthly vwap on the HTF", "url": "", "slot": 3}]}, {"dt": "2026-11-09 16:04:23", "day": "Monday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 27973.75, "exit": 27952.5, "points": 21.25, "pnl": 42.5, "comm": 1.0, "net": 41.5, "outcome": "WIN", "exitType": "Manual Close", "dur": 29.0, "setup": "#B-LEC", "market": "Price Discovery", "rsi": "NO", "psych": "Followed Rules", "links": []}, {"dt": "2026-11-09 16:17:01", "day": "Monday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 27914.5, "exit": 27919, "points": 4.5, "pnl": 9.0, "comm": 1.0, "net": 8.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 16.0, "setup": "#B-LEC", "market": "Price Discovery", "rsi": "NO", "psych": "Followed Rules", "links": []}, {"dt": "2026-11-09 16:29:37", "day": "Monday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 27843.25, "exit": 27841.25, "points": 2.0, "pnl": 4.0, "comm": 1.0, "net": 3.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 313.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "NO", "psych": "Followed Rules", "links": []}, {"dt": "2026-11-09 16:41:38", "day": "Monday", "session": "New York", "sym": "MNQZ6", "side": "Buy", "qty": 2, "entry": 27875.25, "exit": 27877, "points": 1.75, "pnl": 7.0, "comm": 2.0, "net": 5.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 67.0, "setup": "🙁Non-VWS", "market": "Balanced", "rsi": "NO", "psych": "Distracted", "links": [{"text": "No real setup here - was just chasing price - not sure why I entered - I think I may have been a little distracted with work.", "url": "", "slot": 3}]}, {"dt": "2026-11-13 10:29:27", "day": "Friday", "session": "London", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 28353.875, "exit": 28382, "points": 28.12, "pnl": 49.0, "comm": 1.0, "net": 48.0, "outcome": "WIN", "exitType": "Take Profit (Partial)", "dur": 1246.0, "setup": "PDC", "market": "Price Discovery", "rsi": "YES", "psych": "Calm, followed plan", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/RiVN8A3C/", "slot": 1}, {"text": "Really happy with this trade - followed the plan and stayed calm. Took the ldn.ub PDC long, price did drop into drawdown but rejected off the 0.618 fib level so scaled in with another contract. Took some profit at arounf 1:1R, moved my SL to BE and left a runner which also hit profit target. Well managed and great result. Very happy #Fib zone: Y", "url": "", "slot": 3}]}, {"dt": "2026-11-13 10:29:27", "day": "Friday", "session": "London", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 28353.875, "exit": 28393, "points": 39.12, "pnl": 85.5, "comm": 1.0, "net": 84.5, "outcome": "WIN", "exitType": "Take Profit", "dur": 1626.0, "setup": "PDC", "market": "Price Discovery", "rsi": "YES", "psych": "Calm, followed plan", "links": [{"text": "This was the same trade as previous but this entry was me adding to the trade.", "url": "", "slot": 3}]}, {"dt": "2026-11-13 12:48:56", "day": "Friday", "session": "London", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 28356.75, "exit": 28373, "points": -16.25, "pnl": -32.5, "comm": 1.0, "net": -33.5, "outcome": "LOSS", "exitType": "Manual Close", "dur": 123.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "NO", "psych": "Followed Rules", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/K3aDd0YW/", "slot": 1}, {"text": "Price broke the ldn.vwap so went for the VWS as per principles but unfortunately, price reversed and played a VWB instead hitting my SL - thankfully, I did have a tight SL so no major loss on this trade.", "url": "", "slot": 3}]}, {"dt": "2026-11-17 16:56:11", "day": "Tuesday", "session": "New York", "sym": "MNQZ6", "side": "Sell", "qty": 2, "entry": 26875.125, "exit": 26827.63, "points": 47.49, "pnl": 190.0, "comm": 2.0, "net": 188.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 478.0, "setup": "PDC", "market": "Price Discovery", "rsi": "NO", "psych": "Followed Rules", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/jyQP0pa4/", "slot": 1}, {"text": "This was a great win my I had to deal with some major drawdown which TBH, I found quite stressful but did hold my nerve for a little longer and price rewarded my with a 47pt win. I could not have ended the trade in a better location as price quickly reversed after breaking the channel and returned to value.", "url": "", "slot": 3}]}, {"dt": "2026-11-17 17:22:08", "day": "Tuesday", "session": "New York", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 27049.25, "exit": 27047.5, "points": 1.75, "pnl": 3.5, "comm": 1.0, "net": 2.5, "outcome": "WIN", "exitType": "Manual Close", "dur": 114.0, "setup": "PDC", "market": "Balanced", "rsi": "NO", "psych": "Distracted", "links": [{"text": "I was a little distracted with this trade so it didn't play out as expected. I did not feel comfortable with my entry as I was looking at the RTH and missed the w.lb - I could have held this and it would have played out but did not want to try my luck as I hand already used up my risk tolerance and feeling quite uneasy after experiencing the drawdown in my previous trade so closed and BE and happy with my days win.", "url": "", "slot": 3}]}, {"dt": "2026-11-20 10:13:07", "day": "Friday", "session": "London", "sym": "MNQZ6", "side": "Sell", "qty": 2, "entry": 26260.75, "exit": 26309.5, "points": -48.75, "pnl": -195.0, "comm": 2.0, "net": -197.0, "outcome": "LOSS", "exitType": "Manual Close", "dur": 1169.0, "setup": "PDC", "market": "Balanced", "rsi": "NO", "psych": "Distracted", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/iXgsMZW8/", "slot": 1}, {"text": "I had just finished creating my dynamic Fib Zone indicator that automatically plots an OTE as a confluence for my PDCs but I was a little over eager to drop a trade in without looking at the bigger picture. The setting I had picked out a micro move which was just market noise and not a fully qualified swing point therefore, price did blast through my SL.", "url": "", "slot": 3}]}, {"dt": "2026-11-20 10:53:17", "day": "Friday", "session": "London", "sym": "MNQZ6", "side": "Sell", "qty": 2, "entry": 26292.75, "exit": 26235.63, "points": 57.12, "pnl": 228.5, "comm": 2.0, "net": 226.5, "outcome": "WIN", "exitType": "Manual Close", "dur": 1345.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "NO", "psych": "Focussed", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/Y2w5cTvS/", "slot": 1}]}, {"dt": "2026-11-20 12:58:12", "day": "Friday", "session": "London", "sym": "MNQZ6", "side": "Sell", "qty": 2, "entry": 26128.75, "exit": 26113.75, "points": 15.0, "pnl": 60.0, "comm": 2.0, "net": 58.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 335.0, "setup": "PDC", "market": "Price Discovery", "rsi": "YES", "psych": "Calm, followed plan", "links": []}, {"dt": "2026-11-20 16:50:56", "day": "Friday", "session": "New York", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 25680, "exit": 25613, "points": -67.0, "pnl": -134.0, "comm": 1.0, "net": -135.0, "outcome": "LOSS", "exitType": "Manual Close", "dur": 142.0, "setup": "🙁Non-VWS", "market": "Price Discovery", "rsi": "NO", "psych": "Eager", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/XXGHc3DR/", "slot": 1}, {"text": "Too eager catch this move - counter trend move back to rth.lb - should not be taking trades against the tide when its this strong. Should have been looking at shorts only and trading the pullback.", "url": "", "slot": 3}]}, {"dt": "2026-11-20 18:27:07", "day": "Friday", "session": "New York", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 25603.75, "exit": 25544.5, "points": 59.25, "pnl": 118.5, "comm": 1.0, "net": 117.5, "outcome": "WIN", "exitType": "Manual Close", "dur": 201.0, "setup": "PDC", "market": "Price Discovery", "rsi": "YES", "psych": "Calm, followed plan", "links": []}, {"dt": "2026-11-25 12:42:49", "day": "Wednesday", "session": "London", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 25533, "exit": 25528, "points": 5.0, "pnl": 10.0, "comm": 1.0, "net": 9.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 1152.0, "setup": "PDC", "market": "Price Discovery", "rsi": "YES", "psych": "Calm, followed plan", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/LIUDXYnp/", "slot": 1}, {"text": "Trying out the new fib tool as an additional confluence - works so well during price discovery. Kept clam and took my time but price did not move immediately do closed the trade for a small win. This was a good decision as CPI was closing and price would have in fact stopped me out.", "url": "", "slot": 3}]}, {"dt": "2026-11-25 15:16:12", "day": "Wednesday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 25264.25, "exit": 25222.75, "points": 41.5, "pnl": 83.0, "comm": 1.0, "net": 82.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 22.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "NO", "psych": "Calm, followed plan", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/Wi2V0IYb/", "slot": 1}, {"text": "Perfect VWS off RTH vwap - decided to close at Glbx.lb but a nice 41 pts", "url": "", "slot": 3}]}, {"dt": "2026-11-25 16:08:27", "day": "Wednesday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 25106.25, "exit": 25095.75, "points": 10.5, "pnl": 21.0, "comm": 1.0, "net": 20.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 77.0, "setup": "PDC", "market": "Balanced", "rsi": "NO", "psych": "Calm, followed plan", "links": [{"text": "Needed another few points to reach daily target which I achieved with this early PDC attempt which was risky in a balanced market. Got my 10 pts and got out before price reversed.", "url": "", "slot": 3}]}, {"dt": "2026-11-26 11:20:50", "day": "Thursday", "session": "London", "sym": "MNQZ6", "side": "Sell", "qty": 2, "entry": 26227.25, "exit": 26248, "points": -20.75, "pnl": -83.0, "comm": 2.0, "net": -85.0, "outcome": "LOSS", "exitType": "Manual Close", "dur": 1832.0, "setup": "FVAE", "market": "Balanced", "rsi": "YES", "psych": "Distracted", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/vvxlmChi/", "slot": 1}, {"text": "Was keen to trade but work was very busy and tried to do both -- need to learn to sit on my hands in these conditions. Not a healthy way to trade. I missed the fact that price was balanced - this was probably due to lack of volume as it was Thanks Giving in the US today. Anyway, bad trade, on recap, should have been looking for the long not the reversal.", "url": "", "slot": 3}]}, {"dt": "2026-11-26 11:54:31", "day": "Thursday", "session": "London", "sym": "MNQZ6", "side": "Sell", "qty": 2, "entry": 26239, "exit": 26266, "points": -27.0, "pnl": -108.0, "comm": 2.0, "net": -110.0, "outcome": "LOSS", "exitType": "Stop Loss", "dur": 402.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "NO", "psych": "Distracted", "links": [{"text": "Pretty much the same as last trade - was distracted on not reading the overall market condition.", "url": "", "slot": 3}]}, {"dt": "2026-11-26 12:48:14", "day": "Thursday", "session": "London", "sym": "MNQZ6", "side": "Sell", "qty": 2, "entry": 26298, "exit": 26264, "points": 34.0, "pnl": 136.0, "comm": 2.0, "net": 134.0, "outcome": "WIN", "exitType": "Take Profit", "dur": 718.0, "setup": "FVAE", "market": "Balanced", "rsi": "NO", "psych": "Calm, followed plan", "links": [{"text": "Was still being distracted but after getting the market condition down, managed to place a great trade to recover some of my losses - managed the trade with partial take profit and stop loss - reached all my targets - very happy with trade.", "url": "", "slot": 3}]}, {"dt": "2026-11-26 15:35:38", "day": "Thursday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Buy", "qty": 4, "entry": 26281.625, "exit": 26285.19, "points": 3.56, "pnl": 28.5, "comm": 4.0, "net": 24.5, "outcome": "WIN", "exitType": "Manual Close", "dur": 186.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "NO", "psych": "Distracted", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/PpOGXyTI/", "slot": 1}, {"text": "Correct market condition but messed up my orders on the DOM - ended up with four contract - ended the trade manually to prevent any losses but managed make a small win.", "url": "", "slot": 3}]}, {"dt": "2026-11-27 10:27:08", "day": "Friday", "session": "London", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 26743.75, "exit": 26773, "points": 29.25, "pnl": 58.5, "comm": 1.0, "net": 57.5, "outcome": "WIN", "exitType": "Manual Close", "dur": 284.0, "setup": "RTV", "market": "Balanced", "rsi": "NO", "psych": "Calm, followed plan", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/RdYpKS4x/", "slot": 1}, {"text": "Excellent days trading  - followed rules and stayed in sync with the market. Balanced market based of the 30min timeframe respecting VAH/VAL. Price looked like it was pulling back on the 30min timeframe so looked for a long on the LTF. Price created an RTV on the Ldn VP VAL so took the scalp for a nice 29pts. Happy with trade and a good start to the day.", "url": "", "slot": 3}]}, {"dt": "2026-11-27 12:52:07", "day": "Friday", "session": "London", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 26687.5, "exit": 26712.75, "points": 25.25, "pnl": 50.5, "comm": 1.0, "net": 49.5, "outcome": "WIN", "exitType": "Manual Close", "dur": 226.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "NO", "psych": "Calm, followed plan", "links": [{"text": "STUDY day - check screenshots", "url": "", "slot": 2}, {"text": "Another nice scalp but this time, used the consolidation breakout at key level as confirmation entry - first candle broke outside zone, waiting for the very slight pullback on the next candle as an aggressive entry which paid off as price continued to PT and scooped another 25pts.", "url": "", "slot": 3}]}, {"dt": "2026-11-27 16:16:16", "day": "Friday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 26516.75, "exit": 26509.75, "points": 7.0, "pnl": 14.0, "comm": 1.0, "net": 13.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 152.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "YES", "psych": "Calm, followed plan", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/VQkwfzi5/", "slot": 1}, {"text": "Was tape reading the consolidation breakout for some very interesting results - check them out on review. This one I was tightening the zone by using the candle body's but this did not give enough tolerance on the trade breakout therefore lost confidence on this one closed the trade at a very small profit. Glad I did as price would have stopped me out. But look at the trade when I included the wicks as part of the breakout range - could have traded the pullback and go. This was a good study day and will use this going forward.", "url": "", "slot": 3}]}, {"dt": "2026-11-27 16:48:06", "day": "Friday", "session": "New York", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 26632.75, "exit": 26655.5, "points": 22.75, "pnl": 45.5, "comm": 1.0, "net": 44.5, "outcome": "WIN", "exitType": "Manual Close", "dur": 168.0, "setup": "#B-LEC", "market": "Balanced", "rsi": "NO", "psych": "Calm, followed plan", "links": [{"text": "At this point, I felt my DoL was the Glbx.ub - price was respecting the rth.ub with a couple of PDC touches so looked at the RTH VP and took a trade at the micro pullback for an LEC entry scalp for a final 22pts. Have happy with performance today - was very much in sync with the market order flow.", "url": "", "slot": 3}]}, {"dt": "2026-11-30 09:43:59", "day": "Monday", "session": "London", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 27008.75, "exit": 26985.75, "points": 23.0, "pnl": 46.0, "comm": 1.0, "net": 45.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 439.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "NO", "psych": "Calm, followed plan", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/7dfmFUN1/", "slot": 1}, {"text": "Followed plan and stayed calm - a nice VWS. VP was showing a value migration and confirmation from ldn.lb (PDC).", "url": "", "slot": 3}]}, {"dt": "2026-11-30 11:50:38", "day": "Monday", "session": "London", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 27001.25, "exit": 26968, "points": 33.25, "pnl": 66.5, "comm": 1.0, "net": 65.5, "outcome": "WIN", "exitType": "Take Profit", "dur": 326.0, "setup": "PDC", "market": "Balanced", "rsi": "NO", "psych": "Calm, followed plan", "links": [{"text": "Same as before, price was clearly balanced - I missed the PDC off the ldn.lb so took the glbx VWS. Happy with plan and executions.", "url": "", "slot": 3}]}, {"dt": "2026-11-30 11:56:35", "day": "Monday", "session": "London", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 27000.75, "exit": 26980.75, "points": -20.0, "pnl": -40.0, "comm": 1.0, "net": -41.0, "outcome": "LOSS", "exitType": "Manual Close", "dur": 1374.0, "setup": "", "market": "Balanced", "rsi": "NO", "psych": "Distracted", "links": [{"text": "A knock at the door, forgot to clear down TP from previous win causing a rogue entry and had to sit though some major drawdown but price did recover to a degree - however, I did not and the rest of the day reflected this.", "url": "", "slot": 3}]}, {"dt": "2026-11-30 12:38:54", "day": "Monday", "session": "London", "sym": "MNQZ6", "side": "Sell", "qty": 2, "entry": 26994.75, "exit": 26994.63, "points": 0.12, "pnl": 0.5, "comm": 2.0, "net": -1.5, "outcome": "WIN", "exitType": "Manual Close", "dur": 75.0, "setup": "🙁Non-VWS", "market": "Balanced", "rsi": "NO", "psych": "Anxious", "links": [{"text": "Not sure what this order was, I was a little anxious  following my last mistake - I think I may have placed an order in mistake and closed it immediately.", "url": "", "slot": 3}]}, {"dt": "2026-11-30 12:41:11", "day": "Monday", "session": "London", "sym": "MNQZ6", "side": "Sell", "qty": 2, "entry": 26986.75, "exit": 27013.38, "points": -26.63, "pnl": -106.5, "comm": 2.0, "net": -108.5, "outcome": "LOSS", "exitType": "Manual Close", "dur": 583.0, "setup": "🙁Non-VWS", "market": "Balanced", "rsi": "NO", "psych": "Anxious", "links": [{"text": "I think following my accidental order which took me below my daily target where I should have stopped, I was making some stupid mistakes - this was not even an entry model and took the trade based on feeling and not evidence.", "url": "", "slot": 3}]}, {"dt": "2026-11-30 13:08:22", "day": "Monday", "session": "London", "sym": "MNQZ6", "side": "Sell", "qty": 2, "entry": 27003.25, "exit": 26974.5, "points": 28.75, "pnl": 115.0, "comm": 2.0, "net": 113.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 730.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "NO", "psych": "Followed Rules", "links": [{"text": "I pulled my self together for this one, concentrated on what the market was telling me and waited for the break of vwap, took the entry on next candle (backrest and go) - did have to sit through some  drawdown but price did end up going in my favour.", "url": "", "slot": 3}]}, {"dt": "2026-11-30 15:42:04", "day": "Monday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 27004.5, "exit": 26992.25, "points": 12.25, "pnl": 24.5, "comm": 1.0, "net": 23.5, "outcome": "WIN", "exitType": "Manual Close", "dur": 24.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "NO", "psych": "Eager", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/4HDdNUcz/", "slot": 1}, {"text": "On review, this was quite a lucky scalp as price had just broke structure with a higher high - I should have been looking for a long at this point but was so focussed on the POC that I missed this one. Nevertheless, managed to grab a small win.", "url": "", "slot": 3}]}, {"dt": "2026-11-30 16:23:10", "day": "Monday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 27095.25, "exit": 27027.25, "points": -68.0, "pnl": -136.0, "comm": 1.0, "net": -137.0, "outcome": "LOSS", "exitType": "Manual Close", "dur": 286.0, "setup": "🙁Non-VWS", "market": "Balanced", "rsi": "NO", "psych": "Eager", "links": [{"text": "I was still trying to get to my daily target so was feeling eager to participate and taking trades that were not part of the VWS - I've been caught out by this before and yet making the same mistakes. This trade went against me hard and should have closed my laptop at this point. Revenge trading as something I need to learn NOT to do - know when to stand down.", "url": "", "slot": 3}]}, {"dt": "2026-11-30 16:32:02", "day": "Monday", "session": "New York", "sym": "MNQZ6", "side": "Buy", "qty": 2, "entry": 27035.25, "exit": 26979.75, "points": -55.5, "pnl": -222.0, "comm": 2.0, "net": -224.0, "outcome": "LOSS", "exitType": "Manual Close", "dur": 450.0, "setup": "VB", "market": "Balanced", "rsi": "NO", "psych": "Anxious", "links": [{"text": "My trade idea was right but my timing was off - I was on tilt from my last trade and not paying attention to the market - I was in a bad headspace and eager to gain back my losses - this turned out to be a very painful lesson and had given back most of last weeks gains - very disappointed with myself - taking the rest of the week of to reflect.", "url": "", "slot": 3}]}, {"dt": "2026-12-07 09:33:41", "day": "Monday", "session": "London", "sym": "MNQZ6", "side": "Sell", "qty": 1, "entry": 26923, "exit": 26874, "points": 49.0, "pnl": 98.0, "comm": 1.0, "net": 97.0, "outcome": "WIN", "exitType": "Take Profit", "dur": 704.0, "setup": "FVAE", "market": "Balanced", "rsi": "NO", "psych": "Calm, followed plan", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/NY4JS5oO/", "slot": 1}, {"text": "Reason for entering the trade: Market: Balanced (price between VAH, VAL 30 min TF and the Glbx vwap bands). Delta showing weakness as it approaches 2min glbx.ub. Price overbought on the RSI. Entered on the FVAE short. Emotions: calm and confident - trade went in my favour immediately, continued to feel calm throughout . Rules followed: Yes.", "url": "", "slot": 3}]}, {"dt": "2026-12-07 12:56:03", "day": "Monday", "session": "London", "sym": "MNQZ6", "side": "Sell", "qty": 2, "entry": 26663.75, "exit": 26662.38, "points": 1.37, "pnl": 5.5, "comm": 2.0, "net": 3.5, "outcome": "WIN", "exitType": "Manual Close", "dur": 378.0, "setup": "PDC", "market": "Price Discovery", "rsi": "NO", "psych": "Distracted", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/rUQdKkq9/", "slot": 1}, {"text": "Reason for entering trade: Market: Price Discovery (Price just broke out of Glbx.lb and HTF VAL). Delta: showing weakness at fib zone. RSI: N/A. Entered a LEC short after price closed below fib zone at a LVN. Emotions: A little distracted on this one, made an error placing a stop loss on the DOM adding an additional micro so closed trade early to protect capital. Trade idea was good but poor entry caused early termination. #Fib zone: Y", "url": "", "slot": 3}]}, {"dt": "2026-12-07 15:40:01", "day": "Monday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 26602.25, "exit": 26543.5, "points": -58.75, "pnl": -117.5, "comm": 1.0, "net": -118.5, "outcome": "LOSS", "exitType": "Manual Close", "dur": 226.0, "setup": "🙁Non-VWS", "market": "Balanced", "rsi": "NO", "psych": "Stressed", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/KGv16fWp/", "slot": 1}, {"text": "Reason for entering trade: Market: Balanced (Inside value on HTF, within Glbx.vwap bands on LTF). Delta: Showing selling strength. RSI: N/A. On review, I have no idea why I entered this trade. Went against all signals to the downside, price had not spent enough time outside rth.ub for a PDC long. Price had closed inside rth.ub - principles state I should have entered a short towards rth.vwap. Emotions: stressed, I knew as soon as I entered this felt wrong, not enough signals in my favour and ignored direction. Price moves incredibly fast during NY AM session, over time, my data has shows this is not a good time for me to trade. Lesson learned: Maybe stay out of NY Am session, wait for market to settle down as I feel stressed during fast markets which affects my decision making.", "url": "", "slot": 3}]}, {"dt": "2026-12-07 15:52:36", "day": "Monday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 26513.5, "exit": 26504.25, "points": -9.25, "pnl": -18.5, "comm": 1.0, "net": -19.5, "outcome": "LOSS", "exitType": "Manual Close", "dur": 19.0, "setup": "PDC", "market": "Balanced", "rsi": "NO", "psych": "Stressed", "links": [{"text": "Details in cell below - same trade", "url": "", "slot": 3}]}, {"dt": "2026-12-07 15:53:05", "day": "Monday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 2, "entry": 26509.5, "exit": 26446, "points": 63.5, "pnl": 254.0, "comm": 2.0, "net": 252.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 2069.0, "setup": "PDC", "market": "Balanced", "rsi": "NO", "psych": "Stressed", "links": [{"text": "Reason for entering trade: Market: Balanced (on review price was in fact balanced, was within VAH, VAL on the HTF, had not been outside Glbx.lb for more that a few candles). Delta: Not enough data to determine strength. RSI: N/A. I entered the trade thinking price was going to drop without sufficient evidence but more of a gut feeling. This error in judgement caused me to sit through $250 drawdown which was a huge spend on my emotional capacity. This stress contributed to me ignoring my SL and hoping for price to reverse. This did go in my favour but was not well executed trade but more of a lucky gamble. No more trades for the rest of the day. Lessons learned: take trades when the evidence presents itself - rewatch the principles lesson !!", "url": "", "slot": 3}]}, {"dt": "2026-12-09 15:47:17", "day": "Wednesday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Buy", "qty": 1, "entry": 26877, "exit": 26877.75, "points": 0.75, "pnl": 1.5, "comm": 1.0, "net": 0.5, "outcome": "WIN", "exitType": "Manual Close", "dur": 656.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "NO", "psych": "Tired", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/wZCITqoD/", "slot": 1}, {"text": "Reason for entering trade: Market Balanced (on review, price was in fact balanced after overnight price discovery). Delta: was bullish. RSI: N/A. I entered the trade based on the Ldn POC, there was already a rejection off the LVN so when price rejected just below the POC, I entered a long. Price was going in my favour and held for the bigger move but price reversed towards entry so closed at BE. Could have taken over 30 pts had I not been greedy. Lesson learned: small wins accumulate, this could have been a green day.", "url": "", "slot": 3}]}, {"dt": "2026-12-09 16:00:16", "day": "Wednesday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Buy", "qty": 2, "entry": 26880.75, "exit": 26853, "points": -27.75, "pnl": -111.0, "comm": 2.0, "net": -113.0, "outcome": "LOSS", "exitType": "Manual Close", "dur": 1257.0, "setup": "PDC", "market": "Balanced", "rsi": "NO", "psych": "Tired", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/e6eCPA8E/", "slot": 1}, {"text": "Reason for entering trade: Market Balanced (on review, price was in fact balanced after overnight price discovery - was a PDC the right play? no). Delta: Was just starting to turn bearish). RSI: N/A. Emotions: feeling quite tired, work busy and had headache. I entered the trade looking at the Glbx.ub but price was still in the IB range, this should not have been a PDC. I knew this at the time but forced my will on the market. Again, could have taken 30 pts but gambling on the PDC held for the bigger move but got stopped out. Lessons learned: read the market and pay attention - stop going for larger moves.", "url": "", "slot": 3}]}, {"dt": "2026-12-09 16:33:01", "day": "Wednesday", "session": "New York", "sym": "MNQZ6", "side": "Buy", "qty": 2, "entry": 26833.25, "exit": 26837.38, "points": 4.13, "pnl": 16.5, "comm": 2.0, "net": 14.5, "outcome": "WIN", "exitType": "Manual Close", "dur": 200.0, "setup": "VB", "market": "Balanced", "rsi": "NO", "psych": "Tired", "links": [{"text": "Reason for entering trade: Market Balanced (on review, confirmed market was in balanced after overnight price discovery). Delta: consolidating. RSI: N/A. Emotions: tired and headache. Entered the trade after the sharp move to RTH.vwap. DTG teachings show that when price move quickly to vwap after spending time outside the bands, to take the VB. One reflection, I think there were a lot of levels on this chart confusing me on which to take - think I was trading the bands an not the market. Lessons learned: try to understand the market first before finding an entry. Need to work on this.", "url": "", "slot": 3}]}, {"dt": "2026-12-09 17:26:26", "day": "Wednesday", "session": "New York", "sym": "MNQZ6", "side": "Buy", "qty": 2, "entry": 26777.5, "exit": 26758.25, "points": -19.25, "pnl": -77.0, "comm": 2.0, "net": -79.0, "outcome": "LOSS", "exitType": "Manual Close", "dur": 107.0, "setup": "PDC", "market": "Balanced", "rsi": "NO", "psych": "Tired", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/szcuqCSt/", "slot": 1}, {"text": "Reason for entering trade: Market Balanced (on review, confirmed market was in balanced after overnight price discovery). Delta: bearish. RSI: On review, fired on the 5 minute TF. Emotions: Very tired. Ive added the 5min screenshot as it shows the weekly vwap upper bands, price had spent some time outside the bands but the market was weakening based on CVD data so maybe a long was not the best move and after the last swing and fell into consolidation approaching FOMC. I entered a long thinking price would bounce off the w.vwap but there was no real evidence of this and instead, fell and hit my SL. On review, the Glbx VP was building structure - could have FVAE between node extremes.", "url": "", "slot": 3}]}, {"dt": "2026-12-10 16:18:15", "day": "Thursday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 2, "entry": 26416.5, "exit": 26386.88, "points": 29.62, "pnl": 118.5, "comm": 2.0, "net": 116.5, "outcome": "WIN", "exitType": "Manual Close", "dur": 861.0, "setup": "#B-LEC", "market": "Price Discovery", "rsi": "NO", "psych": "Calm, followed plan", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/J1orcGHx/", "slot": 1}, {"text": "Reason for entering trade: Market Price Discovery (price had broken out of the bands during the IB and stayed outside for the rest of the session - no doubt what market we were in). Delta: bearish. RSI: N. #Fib Zone: N. Emotions: Feeling much better and rested. Calm and ready for the session. I had noticed from my trading that having the live P&L displayed on the DOM was causing me anxiety so changed to points - what a difference, remained calm through the trade. This is now a permanent fixture. I entered the trade after price rotated to the newly formed POC and rejected, delta was weakening so took the trade, played out beautifully for 29 pts.", "url": "", "slot": 3}]}, {"dt": "2026-12-10 16:57:16", "day": "Thursday", "session": "New York", "sym": "MNQZ6", "side": "Sell", "qty": 2, "entry": 26382.25, "exit": 26346.5, "points": 35.75, "pnl": 143.0, "comm": 2.0, "net": 141.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 60.0, "setup": "PDC", "market": "Price Discovery", "rsi": "YES", "psych": "Calm, followed plan", "links": [{"text": "Reason for entering trade: Market Price Discovery (following on from last trade, no doubt what market we were in). Delta: bearish. RSI: Y. #Fib Zone: Y. Emotions: Feeling much better and rested. Feeling good following last trade, getting ready to enter again. Fib zone tapped and respected followed by and Hidden RSI so dropped in 2 micros. Price was heading in my direction until Tradov8 automatically took me out of the trade - had forgotten I had set a daily profit limit which I went in after and raised to $300. Very happy with todays progress following yesterdays terrible performance.", "url": "", "slot": 3}]}, {"dt": "2026-12-11 13:53:24", "day": "Friday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 2, "entry": 26038.88, "exit": 26030.13, "points": 8.75, "pnl": 35.0, "comm": 2.0, "net": 33.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 1025.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "NO", "psych": "Calm, followed plan", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/4tFry8H1/", "slot": 1}, {"text": "CONFLUENCES: Delta: Bearish | RSI: N | #Fib Zone: N | Trigger: Price broke through and closed below Ldn VP POC.\nEXECUTION: Size: 2 micros | Entry: limit sell | Exit: manually closed | Rules Followed: Y\nMINDSET: Pre: Feeling good, no distractions. Price looked to be bearish but need to be mindful of the glbx.ub as this could cause a bullish reaction. | Post: Price was stitching the POC and beginning to lose confidence so closed the trade manually for an 8pt win. This was a good move as price rejected the glbx.ub\nTAKEAWAY: Be careful when taking trades so close to a core level (glbx.ub)", "url": "", "slot": 3}]}, {"dt": "2026-12-11 16:08:15", "day": "Friday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Buy", "qty": 2, "entry": 26297.5, "exit": 26320.5, "points": 23.0, "pnl": 92.0, "comm": 2.0, "net": 90.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 43.0, "setup": "#B-LEC", "market": "Price Discovery", "rsi": "NO", "psych": "Calm, followed plan", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/GCIfXtBZ/", "slot": 1}, {"text": "Screenshot2", "url": "https://www.tradingview.com/x/qY6dQZDN/", "slot": 2}, {"text": "CONFLUENCES: Delta: Bullish | RSI:N  | #Fib Zone: N | Trigger: Rejection off LVN during PD\nEXECUTION: Size: 2 micros | Entry: limit | Exit: manual close | Rules Followed: Y\nMINDSET: Pre: calm and confident of market context | Post: happy with close, prefer to take smaller more frequent scalps rather than home runs. Helps reduce elevated heart rate and stress.\nTAKEAWAY: Continue with this type of trading - follow rules and stay calm.", "url": "", "slot": 3}]}, {"dt": "2026-12-14 13:28:25", "day": "Monday", "session": "London", "sym": "MNQZ6", "side": "Sell", "qty": 2, "entry": 26320.25, "exit": 26350.5, "points": -30.25, "pnl": -121.0, "comm": 2.0, "net": -123.0, "outcome": "LOSS", "exitType": "Stop Loss", "dur": 153.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "NO", "psych": "Distracted", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/h9wqYLff/", "slot": 1}, {"text": "CONFLUENCES: Delta: was very weak | RSI: N | #Fib Zone: N | Trigger: I entered late on Ldn VP POC rejection.\nEXECUTION: Size: 2 micros | Entry: limit | Exit: SL | Rules Followed: N\nMINDSET: Pre: I was not fully focussed, I was in a meeting at work at the time so distracted. | Post: Not happy, should have sat on my hands, I misread the market that was clearly in balance , I have no idea why I thought price was going to break out - remember what the principles say !!\nTAKEAWAY: DON'T TRADE IF IN A WORK MEETING", "url": "", "slot": 3}]}, {"dt": "2026-12-14 13:34:06", "day": "Monday", "session": "London/NY Overlap", "sym": "MNQZ6", "side": "Sell", "qty": 2, "entry": 26328.13, "exit": 26358.5, "points": -30.37, "pnl": -121.5, "comm": 2.0, "net": -123.5, "outcome": "LOSS", "exitType": "Stop Loss", "dur": 504.0, "setup": "🙁Non-VWS", "market": "Balanced", "rsi": "NO", "psych": "Distracted", "links": [{"text": "CONFLUENCES: Delta: Bullish| RSI: N | #Fib Zone: N | Trigger: Revenge trade - non VWS\nEXECUTION: Size: 2 micros | Entry: limit | Exit: SL | Rules Followed: N\nMINDSET: Pre: I was not fully focussed, I was in a meeting at work at the time so distracted. Had just lost a trade so emotions had taken over| Post: Not happy, again should have sat on my hands, I had misread the market completely. Bad days - took myself out of the market for the rest of the day.\nTAKEAWAY: DON'T TRADE WHILE AT WORK.", "url": "", "slot": 3}]}, {"dt": "2026-12-16 13:29:31", "day": "Wednesday", "session": "London", "sym": "MNQH7", "side": "Buy", "qty": 1, "entry": 26394.5, "exit": 26375.75, "points": -18.75, "pnl": -37.5, "comm": 1.0, "net": -38.5, "outcome": "LOSS", "exitType": "Manual Close", "dur": 65.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "NO", "psych": "Eager", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/AVP0VZ0n/", "slot": 1}, {"text": "CONFLUENCES: Delta: Bearish | RSI: N | #Fib Zone: N | Trigger: There was such a slight close above the w.vwap that I entered in for a VWS\nEXECUTION: Size: 2 micros  | Entry: Limit order short | Exit: Manual close | Rules Followed: Y\nMINDSET: Pre: I was a little eager to get into a trade as I had a few days off following a bad day.   | Post: I was fed up with myself as I had not done enough preparation - on review, I could see that price was building new structure on the VP. The delta was weak to the update and had started to be bearish.\nTAKEAWAY: If in doubt, sit on your hands and do nothing.", "url": "", "slot": 3}]}, {"dt": "2026-12-16 14:53:59", "day": "Wednesday", "session": "London/NY Overlap", "sym": "MNQH7", "side": "Buy", "qty": 2, "entry": 26224, "exit": 26292.5, "points": 68.5, "pnl": 274.0, "comm": 2.0, "net": 272.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 700.0, "setup": "#E-RTO-VWS", "market": "Balanced", "rsi": "NO", "psych": "Calm, followed plan", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/A6nijbXV/", "slot": 1}, {"text": "CONFLUENCES: Delta:  Weak| RSI: N | #Fib Zone: N | Trigger: 30min TF was showing balanced PA between VAH/VAL - aggressive move away from the open. Delta started to weaken so entered after glbx.vwap reclaim following large rejection.\nEXECUTION: Size: 2 micros | Entry: limit buy | Exit: manual close | Rules Followed: Yes\nMINDSET: Pre: Calm and focussed - seen this move happen may times during back testing and live observation | Post: I exited the trade manually at RTH.vwap as I was happy with result but I could have held to NYO as per model so a little frustrated with myself.\nTAKEAWAY: Trust the move and try not to exit too early. Closed trade a few times today a little early.", "url": "", "slot": 3}]}, {"dt": "2026-12-16 15:23:28", "day": "Wednesday", "session": "London/NY Overlap", "sym": "MNQH7", "side": "Sell", "qty": 2, "entry": 26363.5, "exit": 26354.5, "points": 9.0, "pnl": 36.0, "comm": 2.0, "net": 34.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 62.0, "setup": "FVAE", "market": "Balanced", "rsi": "NO", "psych": "Calm, followed plan", "links": [{"text": "CONFLUENCES: Delta: Weakening | RSI: N | #Fib Zone: N | Trigger: 4 rejection off Glbx.ub, a weakening delta and a balanced market so entered a short.\nEXECUTION: Size: 2 micros | Entry: limit sell | Exit: manual close | Rules Followed: Yes\nMINDSET: Pre: was fairly calm but started to lose my nerve due to the battle on the DOM, sellers absorbing buyers, very volatile | Post: A little fed up with myself again for exiting too early. Price went coast to coats had I held but trying not to let this effect a green day.\nTAKEAWAY: Need to test my risk tolerance a little and maybe hold some of these trades a little longer. Will work out some risk management rules going forward.", "url": "", "slot": 3}]}, {"dt": "2026-12-16 15:47:10", "day": "Wednesday", "session": "London/NY Overlap", "sym": "MNQH7", "side": "Buy", "qty": 2, "entry": 26259.25, "exit": 26261.5, "points": 2.25, "pnl": 9.0, "comm": 2.0, "net": 7.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 22.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "NO", "psych": "Focussed", "links": [{"text": "CONFLUENCES: Delta: Bearish | RSI: N | #Fib Zone: N | Trigger: Rejections at vwap, delta confirming. Entered a VWS long.\nEXECUTION: Size: 2 micros | Entry: limit buy | Exit: manual close  | Rules Followed: N\nMINDSET: Pre: I was focussed, however a little anxious due to the speed of the market  | Post: OK, Im seeing a pattern emerge where I'm exiting the trades a little early, market was bearish and could have capitalised on this small pullback (VWS) lost my server and closed on any sign of rejection. Trying to protect myself from how I fell after a loss.\nTAKEAWAY: Work on risk management", "url": "", "slot": 3}]}, {"dt": "2026-12-16 15:48:43", "day": "Wednesday", "session": "London/NY Overlap", "sym": "MNQH7", "side": "Buy", "qty": 2, "entry": 26253.75, "exit": 26264, "points": 10.25, "pnl": 41.0, "comm": 2.0, "net": 39.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 98.0, "setup": "#A-VWS/POCS", "market": "Balanced", "rsi": "NO", "psych": "Calm, followed plan", "links": [{"text": "CONFLUENCES: Delta: Bullish | RSI: N | #Fib Zone: N | Trigger: This time, price closed above vwap, delta was still bullish so re-entered the VWS\nEXECUTION: Size: 2 micros | Entry: limit | Exit: manual close | Rules Followed: Yes\nMINDSET: Pre: Happier with entry this time, remained calm and focussed | Post: Happy with trade, this was after all a VWS so only a small move expected. Rules followed, no stress.\nTAKEAWAY: Was in rhythm with the market - overall, just need to work on my risk tolerance ", "url": "", "slot": 3}]}, {"dt": "2026-12-16 16:16:57", "day": "Wednesday", "session": "London/NY Overlap", "sym": "MNQH7", "side": "Buy", "qty": 2, "entry": 26129.75, "exit": 26153.75, "points": 24.0, "pnl": 96.0, "comm": 2.0, "net": 94.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 80.0, "setup": "FVAE", "market": "Balanced", "rsi": "YES", "psych": "Calm, followed plan", "links": [{"text": "CONFLUENCES: Delta: Bullish  | RSI: Y | #Fib Zone: N | Trigger: RSI fired on the 5min and delta was strong to the upside so entered after the break, backtest and go.\nEXECUTION: Size: 2 micros | Entry: limit | Exit: manual close | Rules Followed: Yes\nMINDSET: Pre: Calm and focussed - was already up on the day so could have stayed out but this looked a great opportunity - was enjoying the experience today | Post: \nTAKEAWAY: Perfect example of a trade well taken - reflect on this and stick to the rules - results are much more rewarding.", "url": "", "slot": 3}]}, {"dt": "2026-12-18 14:53:43", "day": "Friday", "session": "London/NY Overlap", "sym": "MNQH7", "side": "Sell", "qty": 2, "entry": 27729.25, "exit": 27649, "points": 80.25, "pnl": 321.0, "comm": 2.0, "net": 319.0, "outcome": "WIN", "exitType": "Manual Close", "dur": 120.0, "setup": "#C-HBF", "market": "Balanced", "rsi": "NO", "psych": "Calm, followed plan", "links": [{"text": "Screenshot", "url": "https://www.tradingview.com/x/tii27h07/", "slot": 1}, {"text": "Screenshot2", "url": "https://trustmebro.lucidtrading.com/i/FF2YXTEQPP0KB64406HG.jpg?v=1fbdd537eeb3", "slot": 2}, {"text": "CONFLUENCES: Delta: Strong bullish off the open then weakened at yGlbx VAH  | RSI: N | #Fib Zone: N | Trigger: Initially strong off the open but after yGlbx VAH got swept. RSI started to curl and CVD started to reject. DOM orders really started to speed up - this was looking like a classic SFP/RTO\nEXECUTION: Size: 2 micros | Entry: limit sell | Exit: manual stop | Rules Followed: Yes\nMINDSET: Pre: Was calm and seeing all the signals align, confidently entered the trade | Post: Happy with analysis, rules followed, trade executed as planned, did not deviate from rules.\nTAKEAWAY: My first ever qualifying payout - thats all I could take away from this. Three years of studying the markets, lots of blown accounts then 5 months as a DTG premium member turned all this around. After passing my eval and trading a live fund, my mind went to shit and almost blew the account but managed to reset and get back on track - a few emotional trades along the way causing me to go on tilt but again, pulled back and recovered the account to my first EVER payout. I now have a lot of data to review to ensure I don't make the same mistakes going forward and continue to develop as a trader.", "url": "", "slot": 3}]}]};
+const META = DATA.meta;
+const ALL = DATA.trades;
+const FIB_TAG = /#\s*fib\s*zone\s*:?\s*(y|yes|n|no)(?![a-z\/])/i;
+const MARKETS = Array.from(new Set((META.markets || []).map(m => String(m).replace(/\s*\(R\)\s*$/i, "")))).filter(Boolean);
+/* Split each trade's Chart Link / Notes cells into clickable screenshot links and note text. */
+ALL.forEach((t, i) => {
+  t.id = i; t.shots = []; t.notes = []; t.lesson = []; t.fib = "";
+  t.sideL = /^(buy|long)/i.test(t.side || "") ? "Long" : /^(sell|short)/i.test(t.side || "") ? "Short" : (t.side || "");
+  /* Market Type values ending in "(R)" are revised calls; group them under their base type. */
+  const mk = String(t.market || "").trim();
+  t.revised = /\(R\)\s*$/i.test(mk);
+  t.marketBase = mk.replace(/\s*\(R\)\s*$/i, "") || "Untagged";
+  (t.links || []).forEach((l, k) => {
+    /* A note typed in the 2nd Chart Link / Notes column is a 'Lesson Learned'. */
+    const isLesson = (l.slot || k + 1) === 2;
+    const u = /^(https?:|file:)/i.test(String(l.url || "").trim()) ? String(l.url).trim() : "";
+    const rawTxt = String(l.text || "").trim();
+    /* "#Fib zone: Y" / "#Fib zone: N" in any notes cell records the Fibonacci gold-zone confluence. */
+    const fm = rawTxt.match(FIB_TAG);
+    if (fm && !t.fib) t.fib = /^y/i.test(fm[1]) ? "YES" : "NO";
+    const txt = rawTxt.replace(/#(\s*fib\s*zone)/ig, "$1");   // show the tag without its '#'
+    if (u) {
+      t.shots.push({ url: u, label: txt && txt.length <= 30 ? txt : "Link" });
+      if (txt.length > 30) { t.notes.push(txt); t.lesson.push(isLesson); }
+    } else if (txt) { t.notes.push(txt); t.lesson.push(isLesson); }
+  });
+  t.notesText = t.notes.join("\n\n");
+});
+/* Account balance after each trade = starting balance + cumulative net P&L, in Trade Log order (same as Excel column AA). Computed on ALL trades so filtered views still show the true balance. */
+(function () { let c = META.startBalance || 0; ALL.forEach(t => { c += t.net; t.bal = Math.round(c * 100) / 100; }); })();
+
+/* ---------- helpers ---------- */
+const $ = (s, el) => (el || document).querySelector(s);
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function pad(n) { return n < 10 ? "0" + n : "" + n; }
+function money(n, plus) {
+  if (n == null || isNaN(n)) return "—";
+  const a = Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return (n < 0 ? "-" : (plus ? "+" : "")) + "$" + a;
+}
+function cls(n) { return n > 0 ? "pos" : (n < 0 ? "neg" : ""); }
+function C(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+function pct(x) { return x == null || isNaN(x) ? "—" : (x * 100).toFixed(1) + "%"; }
+function dur(sec) {
+  if (sec == null || isNaN(sec)) return "—";
+  const s = Math.round(sec);
+  return Math.floor(s / 60) + "min " + pad(s % 60) + "sec";
+}
+function sum(a, f) { let t = 0; for (const x of a) t += f(x); return t; }
+function mean(a, f) { return a.length ? sum(a, f) / a.length : null; }
+function stdev(a, f) {
+  if (a.length < 2) return null;
+  const m = sum(a, f) / a.length;
+  return Math.sqrt(sum(a, x => (f(x) - m) * (f(x) - m)) / (a.length - 1));
+}
+function safeUrl(u) {
+  u = String(u || "").trim();
+  return /^(https?:|file:)/i.test(u) ? u : "";
+}
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const SESSIONS = ["London", "London/NY Overlap", "New York", "Other"];
+const dateOf = t => t.dt.slice(0, 10);
+
+/* ---------- statistics (mirrors the Excel Dashboard formulas) ---------- */
+function computeStats(trades, startBal) {
+  const n = trades.length;
+  const W = trades.filter(t => t.outcome === "WIN");
+  const L = trades.filter(t => t.outcome === "LOSS");
+  const s = { n, nW: W.length, nL: L.length };
+
+  s.gross = sum(trades, t => t.pnl);
+  s.contracts = sum(trades, t => t.qty);
+  s.avgTime = mean(trades, t => t.dur);
+  s.longestTime = n ? Math.max(...trades.map(t => t.dur)) : null;
+  s.pctProfitable = n ? s.nW / n : null;
+  s.totalProfit = sum(W, t => t.pnl);
+  s.totalLoss = sum(L, t => t.pnl);
+  s.avgWin = W.length ? s.totalProfit / W.length : null;
+  s.avgLoss = L.length ? s.totalLoss / L.length : null;
+  s.expectancy = n ? (s.nW / n) * (s.avgWin || 0) + (s.nL / n) * (s.avgLoss || 0) : null;
+  s.profitFactor = s.totalLoss < 0 ? s.totalProfit / Math.abs(s.totalLoss) : null;
+  s.fees = -sum(trades, t => t.comm);
+  s.totalNet = sum(trades, t => t.net);
+
+  s.rsiW = W.filter(t => t.rsi === "YES").length;
+  s.rsiL = L.filter(t => t.rsi === "YES").length;
+  s.contractsW = sum(W, t => t.qty);
+  s.contractsL = sum(L, t => t.qty);
+  s.largestWin = W.length ? Math.max(...W.map(t => t.pnl)) : null;
+  s.largestLoss = L.length ? Math.min(...L.map(t => t.pnl)) : null;
+  s.stdWin = stdev(W, t => t.pnl);
+  s.stdLoss = stdev(L, t => t.pnl);
+  s.avgTimeW = mean(W, t => t.dur);
+  s.avgTimeL = mean(L, t => t.dur);
+  s.longestW = W.length ? Math.max(...W.map(t => t.dur)) : null;
+  s.longestL = L.length ? Math.max(...L.map(t => t.dur)) : null;
+
+  // Running balance / peak / trough, exactly as the Trade Log columns do it:
+  // the first trade seeds the peak and trough; ">=" / "<=" move the dates.
+  let cum = 0, peak = null, peakDate = null, trough = null, troughDate = null;
+  const curve = [];
+  let maxRunup = 0, runFrom = null, runTo = null, maxDD = 0, ddFrom = null, ddTo = null;
+  let haveRun = false, haveDD = false;
+  trades.forEach((t, i) => {
+    cum += t.net;
+    const bal = startBal + cum;
+    if (i === 0) { peak = bal; peakDate = t.dt; trough = bal; troughDate = t.dt; }
+    else {
+      if (bal >= peak) { peak = bal; peakDate = t.dt; }
+      if (bal <= trough) { trough = bal; troughDate = t.dt; }
+    }
+    const runup = bal - trough, dd = peak - bal;
+    if (!haveRun || runup > maxRunup) { maxRunup = runup; runFrom = troughDate; runTo = t.dt; haveRun = true; }
+    if (!haveDD || dd > maxDD) { maxDD = dd; ddFrom = peakDate; ddTo = t.dt; haveDD = true; }
+    curve.push({ i, dt: t.dt, bal, net: t.net, sym: t.sym, outcome: t.outcome });
+  });
+  s.maxRunup = haveRun ? maxRunup : null; s.runFrom = runFrom; s.runTo = runTo;
+  s.maxDD = haveDD ? maxDD : null; s.ddFrom = ddFrom; s.ddTo = ddTo;
+  s.curve = curve;
+  return s;
+}
+
+function breakdown(trades, keyFn, labels) {
+  return labels.map(label => {
+    const sub = trades.filter(t => keyFn(t) === label);
+    const w = sub.filter(t => t.outcome === "WIN").length;
+    return { label, n: sub.length, wr: sub.length ? w / sub.length : 0, gross: sum(sub, t => t.pnl), net: sum(sub, t => t.net) };
+  });
+}
+
+/* ---------- state & filtering ---------- */
+const LS_KEY = "journalViewer:" + (META.title || "");
+const state = {
+  tab: "dash",
+  f: { from: "", to: "", symbol: "", setup: "", market: "", revised: "", rsi: "", fib: "", side: "", session: "", day: "" },
+  calMonth: null, calDay: null,
+  sortKey: "dt", sortDir: -1, search: ""
+};
+try { const t = localStorage.getItem(LS_KEY); if (t && /^(dash|cal|log)$/.test(t)) state.tab = t; } catch (e) {}
+
+function setupOf(t) { return t.setup ? t.setup : "Untagged"; }
+function passes(t) {
+  const f = state.f;
+  const d = dateOf(t);
+  if (f.from && d < f.from) return false;
+  if (f.to && d > f.to) return false;
+  if (f.symbol && t.sym !== f.symbol) return false;
+  if (f.setup && setupOf(t) !== f.setup) return false;
+  if (f.market && t.marketBase !== f.market) return false;
+  if (f.revised === "Revised only" && !t.revised) return false;
+  if (f.revised === "Not revised" && t.revised) return false;
+  if (f.rsi && (t.rsi || "Untagged") !== f.rsi) return false;
+  if (f.fib && (t.fib || "Untagged") !== f.fib) return false;
+  if (f.side && t.sideL !== f.side) return false;
+  if (f.session && t.session !== f.session) return false;
+  if (f.day && t.day !== f.day) return false;
+  return true;
+}
+let VIEW = ALL;
+function applyFilters() { VIEW = ALL.filter(passes); }
+function filtersActive() { return Object.values(state.f).some(v => v); }
+
+/* ---------- filter bar ---------- */
+function fillSelect(id, options, first) {
+  const el = $(id);
+  const cur = el.value;
+  el.innerHTML = '<option value="">' + esc(first) + "</option>" + options.map(o => '<option value="' + esc(o) + '">' + esc(o) + "</option>").join("");
+  el.value = options.indexOf(cur) >= 0 ? cur : "";
+}
+function initFilters() {
+  const syms = Array.from(new Set(ALL.map(t => t.sym))).sort();
+  fillSelect("#f-symbol", syms, "All");
+  fillSelect("#f-setup", (META.setups || []).concat(["Untagged"]), "All");
+  fillSelect("#f-market", MARKETS.concat(["Untagged"]), "All");
+  fillSelect("#f-revised", ["Revised only", "Not revised"], "All");
+  fillSelect("#f-rsi", ["YES", "NO", "Untagged"], "All");
+  fillSelect("#f-fib", ["YES", "NO", "Untagged"], "All");
+  fillSelect("#f-side", ["Long", "Short"], "All");
+  fillSelect("#f-session", SESSIONS, "All");
+  fillSelect("#f-day", DAYS.slice(0, 5), "All");
+  const map = { "#f-from": "from", "#f-to": "to", "#f-symbol": "symbol", "#f-setup": "setup", "#f-market": "market", "#f-revised": "revised", "#f-rsi": "rsi", "#f-fib": "fib", "#f-side": "side", "#f-session": "session", "#f-day": "day" };
+  Object.keys(map).forEach(sel => {
+    $(sel).addEventListener("change", e => { state.f[map[sel]] = e.target.value; refresh(); });
+  });
+  $("#f-reset").addEventListener("click", () => {
+    Object.keys(state.f).forEach(k => state.f[k] = "");
+    Object.keys(map).forEach(sel => { $(sel).value = ""; });
+    refresh();
+  });
+}
+function syncFilterControls() {
+  const map = { "#f-from": "from", "#f-to": "to", "#f-symbol": "symbol", "#f-setup": "setup", "#f-market": "market", "#f-revised": "revised", "#f-rsi": "rsi", "#f-fib": "fib", "#f-side": "side", "#f-session": "session", "#f-day": "day" };
+  Object.keys(map).forEach(sel => { $(sel).value = state.f[map[sel]]; });
+}
+
+/* ---------- Dashboard ---------- */
+function statRows(rows) {
+  return rows.map(r => '<div class="stat"><span>' + esc(r[0]) + '</span><span class="' + (r[2] || "") + '">' + r[1] + "</span></div>").join("");
+}
+function fmtDT(s) { return s ? esc(s) : "—"; }
+
+function renderDashboard() {
+  const el = $("#view-dash");
+  const start = META.startBalance || 0;
+  const all = computeStats(ALL, start);
+  const s = computeStats(VIEW, start);
+  const filt = filtersActive();
+  const curBal = start + all.totalNet;
+
+  let html = '<div class="cards">' +
+    card("Current balance", money(curBal), cls(curBal - start), "Start " + money(start) + " (edit in the Excel Dashboard)") +
+    card("Total P&L" + (filt ? " (filtered)" : ""), money(s.totalNet, true), cls(s.totalNet), s.n + " trades, " + s.contracts + " contracts") +
+    card("Win rate", pct(s.pctProfitable), "", s.nW + " wins / " + s.nL + " losses") +
+    card("Profit factor", s.profitFactor == null ? "N/A" : s.profitFactor.toFixed(2), "", "Gross profit ÷ gross loss") +
+    card("Expectancy", s.expectancy == null ? "—" : money(s.expectancy, true), cls(s.expectancy), "Average per trade, before fees") +
+    card("Max drawdown", s.maxDD == null ? "—" : money(s.maxDD), s.maxDD > 0 ? "neg" : "", s.ddFrom ? esc(s.ddFrom.slice(0, 10)) + " → " + esc(s.ddTo.slice(0, 10)) : "") +
+    "</div>";
+
+  if (!s.n) {
+    el.innerHTML = html + '<div class="panel"><div class="empty-state">No trades match the current filters.</div></div>';
+    return;
+  }
+
+  html += '<div class="grid3">' +
+    panel("All trades", statRows([
+      ["Gross P&L", money(s.gross), cls(s.gross)],
+      ["# of Trades", s.n],
+      ["# of Contracts", s.contracts],
+      ["Avg Trade Time", dur(s.avgTime)],
+      ["Longest Trade Time", dur(s.longestTime)],
+      ["% Profitable Trades", pct(s.pctProfitable)],
+      ["Expectancy", money(s.expectancy), cls(s.expectancy)],
+      ["Profit Factor", s.profitFactor == null ? "N/A" : s.profitFactor.toFixed(2)],
+      ["Trade Fees & Comm.", money(s.fees), "neg"],
+      ["Total P&L (net)", money(s.totalNet), cls(s.totalNet)]
+    ])) +
+    panel("Profit trades", statRows([
+      ["Total Profit", money(s.totalProfit), "pos"],
+      ["# of Winning Trades", s.nW],
+      ["# of Winning Contracts", s.contractsW],
+      ["Largest Winning Trade", money(s.largestWin)],
+      ["Avg Winning Trade", money(s.avgWin)],
+      ["Std Dev Winning Trade", money(s.stdWin)],
+      ["Avg Winning Trade Time", dur(s.avgTimeW)],
+      ["Longest Winning Trade Time", dur(s.longestW)],
+      ["Max Run-up", money(s.maxRunup)],
+      ["Max Run-up, from", fmtDT(s.runFrom)],
+      ["Max Run-up, to", fmtDT(s.runTo)]
+    ])) +
+    panel("Losing trades", statRows([
+      ["Total Loss", money(s.totalLoss), "neg"],
+      ["# of Losing Trades", s.nL],
+      ["# of Losing Contracts", s.contractsL],
+      ["Largest Losing Trade", money(s.largestLoss)],
+      ["Avg Losing Trade", money(s.avgLoss)],
+      ["Std Dev Losing Trade", money(s.stdLoss)],
+      ["Avg Losing Trade Time", dur(s.avgTimeL)],
+      ["Longest Losing Trade Time", dur(s.longestL)],
+      ["Max Drawdown", money(s.maxDD)],
+      ["Max Drawdown, from", fmtDT(s.ddFrom)],
+      ["Max Drawdown, to", fmtDT(s.ddTo)]
+    ])) +
+    "</div>";
+
+  html += '<div class="charts">' +
+    '<div class="panel"><h2>Equity curve' + (filt ? "<small>filtered trades only</small>" : "") + '</h2><div class="chartbox" id="eqBox"></div></div>' +
+    '<div class="panel"><h2>Winning vs losing trades</h2><div class="chartbox" id="pieBox"></div></div>' +
+    "</div>";
+
+  const symLabels = Array.from(new Set(ALL.map(t => t.sym))).sort();
+  html += '<div class="breakdowns" id="bds">' +
+    bdTable("Performance by symbol", "symbol", breakdown(VIEW, t => t.sym, symLabels)) +
+    bdTable("Performance by setup", "setup", breakdown(VIEW, setupOf, (META.setups || []).concat(["Untagged"]))) +
+    bdTable("Performance by market type", "market", breakdown(VIEW, t => t.marketBase, MARKETS.concat(["Untagged"])), VIEW.filter(t => t.revised).length + " of " + VIEW.length + " revised") +
+    bdTable("Performance by day", "day", breakdown(VIEW, t => t.day, DAYS.slice(0, 5))) +
+    bdTable("Performance by session", "session", breakdown(VIEW, t => t.session, SESSIONS)) +
+    bdTable("Performance by RSI divergence", "rsi", breakdown(VIEW, t => t.rsi || "Untagged", ["YES", "NO", "Untagged"])) +
+    bdTable("Performance by Fib Zone", "fib", breakdown(VIEW, t => t.fib || "Untagged", ["YES", "NO", "Untagged"])) +
+    bdTable("Performance by side", "side", breakdown(VIEW, t => t.sideL, ["Long", "Short"])) +
+    "</div>" +
+    '<p class="note">Click a row in any table to filter the whole page to it. Win/loss is decided on gross P&L, as in the Excel Dashboard. Drawdown and run-up are measured across the trades currently shown.</p>';
+
+  el.innerHTML = html;
+  drawEquity(s, start, $("#eqBox"));
+  drawPie(s, $("#pieBox"));
+  el.querySelectorAll("tr[data-dim]").forEach(tr => {
+    tr.addEventListener("click", () => {
+      const dim = tr.getAttribute("data-dim"), val = tr.getAttribute("data-val");
+      state.f[dim] = state.f[dim] === val ? "" : val;
+      syncFilterControls(); refresh();
+    });
+  });
+}
+function card(k, v, c, sub) { return '<div class="card"><div class="k">' + esc(k) + '</div><div class="v ' + (c || "") + '">' + v + '</div><div class="s">' + (sub || "") + "</div></div>"; }
+function panel(title, body) { return '<div class="panel"><h2>' + esc(title) + "</h2>" + body + "</div>"; }
+const DIMLABEL = { rsi: "RSI Div.", fib: "Fib Zone", side: "Side", market: "Market" };
+function bdTable(title, dim, rows, note) {
+  const body = rows.map(r => {
+    const act = state.f[dim] === r.label ? " active-filter" : "";
+    return '<tr class="clickable' + act + '" data-dim="' + dim + '" data-val="' + esc(r.label) + '"><td>' + esc(r.label) + '</td><td class="num">' + r.n + '</td><td class="num">' + (r.n ? pct(r.wr) : "—") + '</td><td class="num ' + cls(r.gross) + '">' + (r.n ? money(r.gross) : "—") + '</td><td class="num ' + cls(r.net) + '">' + (r.n ? money(r.net) : "—") + "</td></tr>";
+  }).join("");
+  return '<div class="panel"><h2>' + esc(title) + (note ? "<small>" + esc(note) + "</small>" : "") + '</h2><table class="t"><thead><tr><th>' + esc(DIMLABEL[dim] || dim) + '</th><th class="num">Trades</th><th class="num">Win rate</th><th class="num">Gross P&amp;L</th><th class="num">Net P&amp;L</th></tr></thead><tbody>' + body + "</tbody></table></div>";
+}
+
+/* ---------- charts (plain SVG, no libraries) ---------- */
+function niceTicks(lo, hi, count) {
+  if (hi === lo) { hi = lo + 1; }
+  const span = hi - lo, raw = span / count;
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const f = raw / mag;
+  const step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag;
+  const out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(v);
+  return out;
+}
+function drawEquity(s, start, box) {
+  const pts = s.curve;
+  const W = Math.max(320, box.clientWidth - 24), H = 300;
+  const m = { l: 62, r: 14, t: 12, b: 30 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const vals = pts.map(p => p.bal).concat([start]);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const padv = (hi - lo) * 0.08 || 10; lo -= padv; hi += padv;
+  const x = i => m.l + (pts.length > 1 ? (i / (pts.length - 1)) * iw : iw / 2);
+  const y = v => m.t + (1 - (v - lo) / (hi - lo)) * ih;
+  const ticks = niceTicks(lo, hi, 5);
+  let g = "";
+  ticks.forEach(v => {
+    g += '<line x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="' + C("--grid") + '" />' +
+      '<text x="' + (m.l - 8) + '" y="' + (y(v) + 4) + '" text-anchor="end" fill="' + C("--muted") + '" font-size="11">$' + Math.round(v).toLocaleString("en-US") + "</text>";
+  });
+  // date labels: one per distinct week, thinned to fit
+  let lastWeek = "", labels = [];
+  pts.forEach(p => {
+    const d = new Date(p.dt.slice(0, 10) + "T00:00:00");
+    const wk = d.getFullYear() + "-" + Math.floor((d - new Date(d.getFullYear(), 0, 1)) / 604800000);
+    if (wk !== lastWeek) { labels.push(p); lastWeek = wk; }
+  });
+  const maxLabels = Math.max(2, Math.floor(iw / 62));
+  const stride = Math.ceil(labels.length / maxLabels);
+  labels.forEach((p, k) => {
+    if (k % stride) return;
+    g += '<text x="' + x(p.i) + '" y="' + (H - 8) + '" text-anchor="middle" fill="' + C("--muted") + '" font-size="11">' + p.dt.slice(8, 10) + "/" + p.dt.slice(5, 7) + "</text>";
+  });
+  g += '<line x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + y(start) + '" y2="' + y(start) + '" stroke="' + C("--amber") + '" stroke-dasharray="4 4" opacity=".55" />';
+  const line = pts.map((p, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(p.bal).toFixed(1)).join(" ");
+  const area = line + " L" + x(pts.length - 1).toFixed(1) + " " + (m.t + ih) + " L" + x(0).toFixed(1) + " " + (m.t + ih) + " Z";
+  const dots = pts.length <= 120 ? pts.map((p, i) => '<circle cx="' + x(i).toFixed(1) + '" cy="' + y(p.bal).toFixed(1) + '" r="2.4" fill="' + (p.net >= 0 ? C("--green") : C("--red")) + '" />').join("") : "";
+  box.innerHTML = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Equity curve">' +
+    '<defs><linearGradient id="eqg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + C("--blue") + '" stop-opacity=".28"/><stop offset="1" stop-color="' + C("--blue") + '" stop-opacity="0"/></linearGradient></defs>' +
+    g + '<path d="' + area + '" fill="url(#eqg)" /><path d="' + line + '" fill="none" stroke="' + C("--blue") + '" stroke-width="2" stroke-linejoin="round" />' + dots +
+    '<line id="eqx" y1="' + m.t + '" y2="' + (m.t + ih) + '" stroke="' + C("--muted") + '" stroke-opacity=".5" visibility="hidden"/></svg>' +
+    '<div class="legend"><span><i style="background:' + C("--amber") + '"></i>Starting balance</span><span><i style="background:' + C("--green") + '"></i>Winning trade</span><span><i style="background:' + C("--red") + '"></i>Losing trade</span></div><div class="tip hidden" id="eqTip"></div>';
+  const svg = $("svg", box), tip = $("#eqTip", box), xl = $("#eqx", box);
+  svg.addEventListener("mousemove", ev => {
+    const r = svg.getBoundingClientRect();
+    const px = (ev.clientX - r.left) * (W / r.width);
+    let i = pts.length > 1 ? Math.round(((px - m.l) / iw) * (pts.length - 1)) : 0;
+    i = Math.max(0, Math.min(pts.length - 1, i));
+    const p = pts[i];
+    xl.setAttribute("x1", x(i)); xl.setAttribute("x2", x(i)); xl.setAttribute("visibility", "visible");
+    tip.innerHTML = "<b>" + esc(p.dt) + "</b><br>" + esc(p.sym) + " &middot; <span class='" + cls(p.net) + "'>" + money(p.net, true) + "</span><br>Balance " + money(p.bal);
+    tip.classList.remove("hidden");
+    const bx = box.getBoundingClientRect();
+    let left = ev.clientX - bx.left + 14;
+    if (left > bx.width - 190) left = ev.clientX - bx.left - 190;
+    tip.style.left = left + "px"; tip.style.top = (ev.clientY - bx.top - 10) + "px";
+  });
+  svg.addEventListener("mouseleave", () => { tip.classList.add("hidden"); xl.setAttribute("visibility", "hidden"); });
+}
+function drawPie(s, box) {
+  const w = s.nW, l = s.nL, o = s.n - w - l, total = s.n || 1;
+  const R = 78, r = 50, cx = 100, cy = 100;
+  const parts = [[w, C("--green"), "Winning"], [l, C("--red"), "Losing"], [o, C("--muted"), "Breakeven"]].filter(p => p[0] > 0);
+  let a0 = -Math.PI / 2, paths = "";
+  parts.forEach(p => {
+    const frac = p[0] / total;
+    if (frac >= 0.9999) {
+      paths += '<circle cx="' + cx + '" cy="' + cy + '" r="' + ((R + r) / 2) + '" fill="none" stroke="' + p[1] + '" stroke-width="' + (R - r) + '"/>';
+      return;
+    }
+    const a1 = a0 + frac * 2 * Math.PI, large = frac > 0.5 ? 1 : 0;
+    const pt = (a, rad) => (cx + rad * Math.cos(a)).toFixed(2) + " " + (cy + rad * Math.sin(a)).toFixed(2);
+    paths += '<path d="M' + pt(a0, R) + " A" + R + " " + R + " 0 " + large + " 1 " + pt(a1, R) + " L" + pt(a1, r) + " A" + r + " " + r + " 0 " + large + " 0 " + pt(a0, r) + ' Z" fill="' + p[1] + '"/>';
+    a0 = a1;
+  });
+  box.innerHTML = '<svg viewBox="0 0 200 200" style="max-width:260px;margin:0 auto" role="img" aria-label="Winning versus losing trades">' + paths +
+    '<text x="100" y="104" text-anchor="middle" fill="' + C("--text") + '" font-size="22" font-weight="700">' + pct(s.pctProfitable) + '</text><text x="100" y="122" text-anchor="middle" fill="' + C("--muted") + '" font-size="11">win rate</text></svg>' +
+    '<div class="legend"><span><i style="background:' + C("--green") + '"></i>Winning ' + w + '</span><span><i style="background:' + C("--red") + '"></i>Losing ' + l + "</span>" + (o ? '<span><i style="background:' + C("--muted") + '"></i>Breakeven ' + o + "</span>" : "") + "</div>";
+}
+
+/* ---------- Calendar ---------- */
+function monthsWithData() { return Array.from(new Set(VIEW.map(t => dateOf(t).slice(0, 7)))).sort(); }
+function renderCalendar() {
+  closeBubble();
+  const el = $("#view-cal");
+  const months = monthsWithData();
+  if (!months.length) { el.innerHTML = '<div class="panel"><div class="empty-state">No trades match the current filters.</div></div>'; return; }
+  if (!state.calMonth || months.indexOf(state.calMonth) < 0) state.calMonth = months[months.length - 1];
+  const mi = months.indexOf(state.calMonth);
+  const [year, month] = state.calMonth.split("-").map(Number);
+
+  const daily = {};
+  VIEW.forEach(t => {
+    const d = dateOf(t);
+    if (d.slice(0, 7) !== state.calMonth) return;
+    const o = daily[d] || (daily[d] = { net: 0, wins: 0, losses: 0, trades: 0, list: [] });
+    o.net += t.net; o.trades++; o.list.push(t);
+    if (t.outcome === "WIN") o.wins++; else if (t.outcome === "LOSS") o.losses++;
+  });
+
+  const firstWd = (new Date(year, month - 1, 1).getDay() + 6) % 7;
+  const total = new Date(year, month, 0).getDate();
+  let counter = 1 - firstWd, rows = "", mNet = 0, mW = 0, mL = 0, mTr = 0;
+  while (counter <= total) {
+    let tds = "", wNet = 0, wW = 0, wL = 0, has = false;
+    for (let i = 0; i < 5; i++) {
+      const dn = counter + i;
+      if (dn < 1 || dn > total) { tds += '<td class="empty"></td>'; continue; }
+      const ds = year + "-" + pad(month) + "-" + pad(dn), o = daily[ds];
+      if (o) {
+        has = true; wNet += o.net; wW += o.wins; wL += o.losses; mNet += o.net; mW += o.wins; mL += o.losses; mTr += o.trades;
+        const c = o.net > 0 ? "day-win" : o.net < 0 ? "day-loss" : "day-flat";
+        tds += '<td class="' + c + " has" + (state.calDay === ds ? " sel" : "") + '" tabindex="0" data-day="' + ds + '"><div class="dnum">' + dn + '</div><div class="dpnl ' + cls(o.net) + '">' + money(o.net, true) + '</div><div class="dsub">' + o.wins + "W / " + o.losses + "L (" + o.trades + " trades)</div></td>";
+      } else tds += '<td class="day-flat"><div class="dnum">' + dn + "</div></td>";
+    }
+    if (!tds.match(/class="(day-|has)/)) { counter += 7; continue; }
+    let wk = '<td class="weeksum"></td>';
+    if (has) {
+      const wl = wW + wL;
+      wk = '<td class="weeksum"><div class="wtotal ' + cls(wNet) + '">' + money(wNet, true) + '</div><div class="wrow"><span>Win Rate</span><b>' + (wl ? Math.round(1000 * wW / wl) / 10 : 0) + '%</b></div><div class="wrow"><span>Trades</span><b>' + wl + "</b></div></td>";
+    }
+    rows += "<tr>" + tds + wk + "</tr>";
+    counter += 7;
+  }
+  const mWL = mW + mL;
+  const days = Object.keys(daily).length;
+  el.innerHTML =
+    '<div class="calnav"><button class="btn" id="calPrev"' + (mi === 0 ? " disabled" : "") + '>&larr; Prev</button><div class="label">' + MONTHS[month - 1] + " " + year + '</div><button class="btn" id="calNext"' + (mi === months.length - 1 ? " disabled" : "") + '>Next &rarr;</button></div>' +
+    '<div class="cards">' + card("Month net P&L", money(mNet, true), cls(mNet)) + card("Win rate", mWL ? (Math.round(1000 * mW / mWL) / 10) + "%" : "—") + card("Trades", mTr) + card("Trading days", days) + "</div>" +
+    '<table class="cal"><thead><tr><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Week</th></tr></thead><tbody>' + rows + "</tbody></table>" +
+    '<p class="note">Weekdays only. Day colour follows that day’s net P&amp;L. Click a day to see its trades.</p><div id="dayDetail"></div>';
+  $("#calPrev").addEventListener("click", () => { state.calMonth = months[mi - 1]; state.calDay = null; renderCalendar(); });
+  $("#calNext").addEventListener("click", () => { state.calMonth = months[mi + 1]; state.calDay = null; renderCalendar(); });
+  el.querySelectorAll("td.has").forEach(td => {
+    const open = () => { state.calDay = td.getAttribute("data-day"); renderCalendar(); const dd = $("#dayDetail"); if (dd) dd.scrollIntoView({ block: "nearest", behavior: "smooth" }); };
+    td.addEventListener("click", open);
+    td.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
+  });
+  if (state.calDay && daily[state.calDay]) {
+    const list = daily[state.calDay].list;
+    $("#dayDetail").innerHTML = '<div class="panel"><h2>' + esc(state.calDay) + "<small>" + list.length + " trade" + (list.length === 1 ? "" : "s") + "</small></h2>" + logTable(list, false) + "</div>";
+  }
+}
+
+/* ---------- Trade log ---------- */
+const COLS = [
+  ["dt", "Date/Time", "txt"], ["day", "Day", "txt"], ["session", "Session", "txt"], ["sym", "Symbol", "txt"], ["side", "Side", "txt"],
+  ["qty", "Qty", "num"], ["entry", "Entry", "num"], ["exit", "Exit", "num"], ["points", "Points", "num"], ["pnl", "Gross P&L", "num"],
+  ["comm", "Fees", "num"], ["net", "Net P&L", "num"], ["outcome", "Outcome", "txt"], ["exitType", "Exit type", "txt"], ["dur", "Duration", "num"],
+  ["setup", "Setup", "txt"], ["market", "Market", "txt"], ["rsi", "RSI Div.", "txt"], ["fib", "Fib Zone", "txt"], ["psych", "Psychology", "txt"], ["shots", "Screenshot", "txt"], ["notes", "Notes", "txt"], ["bal", "Account balance", "num"]
+];
+function cellFor(t, k) {
+  switch (k) {
+    case "dt": return esc(t.dt);
+    case "pnl": case "net": return '<span class="' + cls(t[k]) + '">' + money(t[k]) + "</span>";
+    case "comm": return money(t.comm);
+    case "bal": return money(t.bal);
+    case "qty": return t.qty;
+    case "entry": case "exit": return t[k];
+    case "points": return '<span class="' + cls(t.points) + '">' + t.points + "</span>";
+    case "outcome": return '<span class="pill ' + (t.outcome === "WIN" ? "win" : t.outcome === "LOSS" ? "loss" : "") + '">' + esc(t.outcome) + "</span>";
+    case "dur": return esc(dur(t.dur));
+    case "fib": return t.fib ? '<span class="pill ' + (t.fib === "YES" ? "yes" : "") + '">' + esc(t.fib) + "</span>" : '<span class="muted">\u2014</span>';
+    case "rsi": return t.rsi ? '<span class="pill ' + (t.rsi === "YES" ? "yes" : "") + '">' + esc(t.rsi) + "</span>" : '<span class="muted">—</span>';
+    case "setup": case "market": case "psych": return t[k] ? esc(t[k]) : '<span class="muted">—</span>';
+    case "shots":
+      return t.shots.map(l => '<a class="lnk" href="' + esc(l.url) + '" target="_blank" rel="noopener noreferrer">' + esc(l.label) + "</a>").join("") || '<span class="muted">\u2014</span>';
+    case "notes":
+      return t.notes.length ? '<button type="button" class="notebtn" data-id="' + t.id + '" aria-haspopup="dialog" aria-expanded="false" title="' + esc(t.notesText.slice(0, 160) + (t.notesText.length > 160 ? "\u2026" : "")) + '">Notes' + (t.notes.length > 1 ? " (" + t.notes.length + ")" : "") + "</button>" : '<span class="muted">\u2014</span>';
+    default: return esc(t[k]);
+  }
+}
+function logTable(list, sortable) {
+  const head = COLS.map(c => {
+    const sort = sortable && state.sortKey === c[0] ? (state.sortDir > 0 ? ' aria-sort="ascending"' : ' aria-sort="descending"') : "";
+    return '<th class="' + c[2] + '" data-k="' + c[0] + '"' + sort + ">" + esc(c[1]) + "</th>";
+  }).join("");
+  const body = list.map(t => "<tr>" + COLS.map(c => '<td class="' + c[2] + '">' + cellFor(t, c[0]) + "</td>").join("") + "</tr>").join("");
+  return '<div class="logwrap"><table class="t"><thead><tr>' + head + "</tr></thead><tbody>" + body + "</tbody></table></div>";
+}
+function sortedLog() {
+  const q = state.search.trim().toLowerCase();
+  let list = VIEW.filter(t => !q || [t.sym, t.setup, t.market, t.psych, t.exitType, t.outcome, t.notesText].join(" ").toLowerCase().indexOf(q) >= 0);
+  const k = state.sortKey, d = state.sortDir;
+  const val = t => k === "shots" ? t.shots.length : k === "notes" ? t.notesText.length : t[k];
+  list = list.slice().sort((a, b) => {
+    const x = val(a), y = val(b);
+    if (x === y) return a.dt < b.dt ? -1 : 1;
+    return (x < y ? -1 : 1) * d;
+  });
+  return list;
+}
+function renderLog() {
+  closeBubble();
+  const el = $("#view-log");
+  const list = sortedLog();
+  el.innerHTML = '<div class="logbar"><input class="search" id="logSearch" type="search" placeholder="Search symbol, setup, notes…" aria-label="Search trades" value="' + esc(state.search) + '"><button class="btn" id="csvBtn" type="button">Export shown rows (CSV)</button><span class="muted">' + list.length + " of " + ALL.length + " trades</span></div>" +
+    (list.length ? logTable(list, true) : '<div class="panel"><div class="empty-state">No trades match.</div></div>') +
+    '<p class="note">Tags and notes are edited in the Excel journal; this page shows them after the next update run. Click a column heading to sort.</p>';
+  const s = $("#logSearch");
+  s.addEventListener("input", e => { state.search = e.target.value; const pos = e.target.selectionStart; renderLog(); const n = $("#logSearch"); n.focus(); n.setSelectionRange(pos, pos); });
+  el.querySelectorAll("th[data-k]").forEach(th => th.addEventListener("click", () => {
+    const k = th.getAttribute("data-k");
+    if (state.sortKey === k) state.sortDir *= -1; else { state.sortKey = k; state.sortDir = (k === "dt" ? -1 : 1); }
+    renderLog();
+  }));
+  $("#csvBtn").addEventListener("click", () => exportCsv(list));
+}
+function exportCsv(list) {
+  const cols = [["dt", "Date/Time"], ["day", "Day"], ["session", "Session"], ["sym", "Symbol"], ["side", "Side"], ["qty", "Qty"], ["entry", "Entry Price"], ["exit", "Exit Price"], ["points", "Points"], ["pnl", "P&L ($)"], ["comm", "Commission ($)"], ["net", "Net P&L ($)"], ["outcome", "Outcome"], ["exitType", "Exit Type"], ["dur", "Duration (sec)"], ["setup", "Setup / Model"], ["market", "Market Type"], ["rsi", "RSI Div."], ["psych", "Psychology / Grade"], ["fib", "Fib Zone"], ["shotUrls", "Screenshot Links"], ["notesText", "Notes"], ["bal", "Account Balance ($)"]];
+  list = list.map(t => Object.assign({}, t, { shotUrls: t.shots.map(l => l.url).join(" | ") }));
+  const q = v => { v = v == null ? "" : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  const csv = [cols.map(c => q(c[1])).join(",")].concat(list.map(t => cols.map(c => q(t[c[0]])).join(","))).join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+  a.download = (META.title || "journal").replace(/[^\w\-]+/g, "_") + "_filtered.csv";
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
+/* ---------- notes bubble ---------- */
+let bubble = null, bubbleBtn = null;
+function closeBubble() {
+  if (bubble) { bubble.remove(); bubble = null; }
+  if (bubbleBtn) { bubbleBtn.setAttribute("aria-expanded", "false"); bubbleBtn = null; }
+}
+function openBubble(btn) {
+  const t = ALL[+btn.getAttribute("data-id")];
+  if (!t) return;
+  closeBubble();
+  bubbleBtn = btn; btn.setAttribute("aria-expanded", "true");
+  bubble = document.createElement("div");
+  bubble.id = "noteBubble"; bubble.setAttribute("role", "dialog"); bubble.setAttribute("aria-label", "Trade notes");
+  const head = document.createElement("div"); head.className = "nh";
+  const title = document.createElement("span"); title.textContent = t.dt + " \u00b7 " + t.sym + " \u00b7 " + money(t.net, true);
+  const x = document.createElement("button"); x.type = "button"; x.setAttribute("aria-label", "Close notes"); x.textContent = "\u00d7"; x.addEventListener("click", () => { const b = bubbleBtn; closeBubble(); if (b) b.focus(); });
+  head.appendChild(title); head.appendChild(x);
+  const body = document.createElement("div"); body.className = "nb"; body.tabIndex = 0;
+  t.notes.forEach((n, i) => { if (i) body.appendChild(document.createElement("hr")); if (t.lesson[i]) { const st = document.createElement("span"); st.className = "star"; st.setAttribute("role", "img"); st.setAttribute("aria-label", "Lesson learned"); st.title = "Lesson learned"; st.textContent = "\u2605"; body.appendChild(st); body.appendChild(document.createTextNode(" ")); }
+    body.appendChild(document.createTextNode(n)); });
+  bubble.appendChild(head); bubble.appendChild(body);
+  document.body.appendChild(bubble);
+  const r = btn.getBoundingClientRect(), bw = bubble.offsetWidth, bh = bubble.offsetHeight;
+  let left = r.left, top = r.bottom + 6;
+  if (window.innerWidth < 640) left = (window.innerWidth - bw) / 2;
+  left = Math.max(12, Math.min(left, window.innerWidth - bw - 12));
+  if (top + bh > window.innerHeight - 12) top = Math.max(12, r.top - bh - 6);
+  bubble.style.left = left + "px"; bubble.style.top = top + "px";
+  body.focus();
+}
+document.addEventListener("click", e => {
+  const btn = e.target.closest && e.target.closest("button.notebtn");
+  if (btn) { e.stopPropagation(); if (btn === bubbleBtn) closeBubble(); else openBubble(btn); return; }
+  if (bubble && !bubble.contains(e.target)) closeBubble();
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape" && bubble) { const b = bubbleBtn; closeBubble(); if (b) b.focus(); } });
+window.addEventListener("scroll", e => { if (bubble && !(e.target instanceof Node && bubble.contains(e.target))) closeBubble(); }, true);
+
+/* ---------- shell ---------- */
+function refresh() {
+  closeBubble();
+  applyFilters();
+  $("#f-count").textContent = VIEW.length + " of " + ALL.length + " trades" + (filtersActive() ? " (filtered)" : "");
+  if (state.tab === "dash") renderDashboard();
+  else if (state.tab === "cal") renderCalendar();
+  else renderLog();
+}
+function showTab(t) {
+  state.tab = t;
+  try { localStorage.setItem(LS_KEY, t); } catch (e) {}
+  document.querySelectorAll("nav.tabs button").forEach(b => b.setAttribute("aria-selected", b.getAttribute("data-tab") === t ? "true" : "false"));
+  ["dash", "cal", "log"].forEach(v => $("#view-" + v).classList.toggle("hidden", v !== t));
+  refresh();
+}
+document.querySelectorAll("nav.tabs button").forEach(b => b.addEventListener("click", () => showTab(b.getAttribute("data-tab"))));
+let rz = null;
+window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (state.tab === "dash") renderDashboard(); }, 150); });
+
+$("#title").textContent = META.title || "Trade Journal";
+document.title = (META.title || "Trade Journal") + " – Viewer";
+$("#gen").textContent = "Generated " + META.generated + " · " + ALL.length + " trades · refreshed every time the updater runs";
+$("#foot").textContent = "Read-only view of the Excel journal. Run the updater after adding trades or editing tags to refresh this page.";
+function applyThemeLabel() {
+  const light = document.documentElement.getAttribute("data-theme") === "light";
+  const b = $("#themeBtn");
+  b.textContent = light ? "\u263E Dark mode" : "\u2600 Light mode";
+  b.setAttribute("aria-label", light ? "Switch to dark mode" : "Switch to light mode");
+}
+$("#themeBtn").addEventListener("click", () => {
+  const light = document.documentElement.getAttribute("data-theme") !== "light";
+  if (light) document.documentElement.setAttribute("data-theme", "light"); else document.documentElement.removeAttribute("data-theme");
+  try { localStorage.setItem("journalViewer:theme", light ? "light" : "dark"); } catch (e) {}
+  applyThemeLabel();
+  refresh();
+});
+applyThemeLabel();
+initFilters();
+showTab(state.tab);
+
+window.__JV = { computeStats, breakdown, ALL, META };
+})();
+</script>
+</body>
+</html>
